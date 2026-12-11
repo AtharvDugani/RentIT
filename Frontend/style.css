@@ -75,6 +75,17 @@ button {
   background-color: #ffffff;
 }
 
+.site-notice {
+  width: 100%;
+  background-color: var(--accent-neon);
+  color: var(--text-dark);
+  text-align: center;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(20, 33, 26, 0.14);
+}
+
 /* Header */
 .site-header {
   width: 100%;

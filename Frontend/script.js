@@ -1,7 +1,22 @@
-// Simple demo session + product data for RentIT (HTML/CSS/JS)
-const SESSION_KEY = 'rentit_demo_user';
+// Storefront runtime, security helpers & backend adapter for RentIT (HTML/CSS/JS)
+// Backend handoff: set `apiBase` to your backend origin (e.g. 'http://localhost:5000' or '/api').
+// Leave '' for local static preview using localStorage.
+window.RENTIT_CONFIG = Object.freeze({
+  apiBase: '',
+});
 
-const PRODUCTS = [
+const SESSION_KEY = 'rentit_demo_user';
+const PRODUCTS_KEY = 'rentit_catalog_v1';
+const SITE_CONFIG_KEY = 'rentit_site_config_v1';
+
+const CATEGORY_LABELS = Object.freeze({
+  laptops: 'LAPTOPS',
+  projectors: 'PROJECTORS',
+  cameras: 'CAMERAS',
+  'gaming-consoles': 'GAMING CONSOLES',
+});
+
+const DEFAULT_PRODUCTS = [
   {
     id: 'epson-home-cinema-1080',
     name: 'Epson Home Cinema 1080',
@@ -25,6 +40,7 @@ const PRODUCTS = [
       ['Inputs', '2 × HDMI'],
     ],
     notes: 'Light wear on the case. Remote and power cable included.',
+    published: true,
   },
   {
     id: 'benq-th575',
@@ -44,6 +60,7 @@ const PRODUCTS = [
       ['Inputs', '2 × HDMI, USB-A'],
     ],
     notes: 'Includes original remote, HDMI cable, and padded carry sleeve.',
+    published: true,
   },
   {
     id: 'anker-nebula-capsule-3',
@@ -63,6 +80,7 @@ const PRODUCTS = [
       ['Battery', 'Up to 2.5 hrs playback'],
     ],
     notes: 'Compact portable projector with USB-C charger and mini tripod.',
+    published: true,
   },
   {
     id: 'macbook-air-m3',
@@ -82,6 +100,7 @@ const PRODUCTS = [
       ['Best for', 'Everyday work'],
     ],
     notes: 'Lightweight Mac for everyday work and travel. MagSafe charger included.',
+    published: true,
   },
   {
     id: 'thinkpad-x1-carbon-gen12',
@@ -101,6 +120,7 @@ const PRODUCTS = [
       ['Best for', 'Business'],
     ],
     notes: 'Business laptop with a compact 14-inch design and USB-C charger.',
+    published: true,
   },
   {
     id: 'rog-zephyrus-g14',
@@ -120,6 +140,7 @@ const PRODUCTS = [
       ['Best for', 'Gaming'],
     ],
     notes: 'Compact gaming laptop with dedicated graphics and power brick.',
+    published: true,
   },
   {
     id: 'sony-a7-iv',
@@ -139,6 +160,7 @@ const PRODUCTS = [
       ['Resolution', '33 MP'],
     ],
     notes: 'Hybrid full-frame body for photos and video with 2 batteries.',
+    published: true,
   },
   {
     id: 'canon-eos-r6-mark-ii',
@@ -158,6 +180,7 @@ const PRODUCTS = [
       ['Resolution', '24.2 MP'],
     ],
     notes: 'Full-frame body for fast-moving subjects with RF kit lens.',
+    published: true,
   },
   {
     id: 'fujifilm-xt5',
@@ -177,6 +200,7 @@ const PRODUCTS = [
       ['Resolution', '40.2 MP'],
     ],
     notes: 'Compact body focused on still photography with XF lens.',
+    published: true,
   },
   {
     id: 'playstation-5',
@@ -196,6 +220,7 @@ const PRODUCTS = [
       ['Storage', '825 GB'],
     ],
     notes: 'Disc console with DualSense controller and HDMI 2.1 cable.',
+    published: true,
   },
   {
     id: 'xbox-series-x',
@@ -215,6 +240,7 @@ const PRODUCTS = [
       ['Storage', '1 TB'],
     ],
     notes: 'Black 1 TB model with a disc drive and wireless controller.',
+    published: true,
   },
   {
     id: 'nintendo-switch-oled',
@@ -234,28 +260,361 @@ const PRODUCTS = [
       ['Storage', '64 GB'],
     ],
     notes: 'Play handheld, on a tabletop, or on a TV. Dock and case included.',
+    published: true,
   },
 ];
 
-function formatInr(amount) {
-  return `₹${amount.toLocaleString('en-IN')}`;
+const DEFAULT_SITE_CONFIG = {
+  maintenanceMode: false,
+  maintenanceMessage: 'Scheduled storefront maintenance in progress.',
+  brand: {
+    wordmark: 'rentIT',
+    headerCta: 'Browse rentals',
+  },
+  home: {
+    heroBadge: 'TECH RENTALS',
+    heroTitle1: 'Rent the tech',
+    heroTitle2: 'you need.',
+    heroSubtitle:
+      'A laptop for work, a camera for your next shoot, or a PS5 for game night. Get the gear without buying it outright.',
+    heroImage: './assets/hero-gear.png',
+    guestNote: 'Browse without an account. Sign in to manage rentals or list a device.',
+    catEyebrow: 'SHOP BY CATEGORY',
+    catTitle: 'Find your next rental.',
+    viewAllLabel: 'View all gear',
+    catTitle0: 'Laptops',
+    catDesc0: 'Portable setups for work and study.',
+    catImg0: './assets/category-laptops.png',
+    catTitle1: 'Projectors',
+    catDesc1: 'Big-screen setups for movies and presentations.',
+    catImg1: './assets/product-epson-1080.png',
+    catTitle2: 'Cameras',
+    catDesc2: 'Gear for photo and video shoots.',
+    catImg2: './assets/category-cameras.png',
+    catTitle3: 'Gaming consoles',
+    catDesc3: 'PS5 and gear for your next game night.',
+    catImg3: './assets/category-consoles.png',
+    howEyebrow: 'HOW IT WORKS',
+    howStep0: 'Choose your gear',
+    howStep1: 'Pick your rental dates',
+    howStep2: 'Use it, then return it',
+    closingTitle: 'What do you need next?',
+    closingSubtitle: 'Find gear for your next project, trip, or game night.',
+    closingCta: 'Browse rentals',
+  },
+  productsPage: {
+    eyebrow: 'MARKETPLACE / SEARCH',
+    title: 'Products',
+    subtitle: 'Browse projectors, laptops, cameras, and gaming consoles.',
+    searchPlaceholder: 'Search by device or brand',
+  },
+  loginPage: {
+    showcaseEyebrow: 'THE RELAY RENTAL COLLECTION',
+    showcaseTitle: 'Laptops, cameras, and gaming consoles',
+    cardEyebrow: 'YOUR RENTIT ACCOUNT',
+    cardTitle: 'Welcome Back',
+    cardSubtitle: 'Sign in to manage your rentals.',
+  },
+};
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"'`]/g, (ch) => {
+    const map = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+      '`': '&#96;',
+    };
+    return map[ch];
+  });
 }
 
-function getSession() {
+function sanitizeUrl(value, fallback = './assets/hero-gear.png') {
+  const raw = String(value ?? '').trim();
+  if (!raw) return fallback;
+  if (/^(\.\/|\/(?!\/))/.test(raw)) return raw;
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+function safeJsonParse(raw, fallback) {
+  if (!raw || typeof raw !== 'string') return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function saveSession(name, email) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ name, email }));
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isAdminRole(role) {
+  return role === 'admin' || role === 'superadmin';
+}
+
+function formatInr(amount) {
+  const num = Number(amount);
+  const safeNum = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+  return `₹${safeNum.toLocaleString('en-IN')}`;
+}
+
+function normalizeCategory(cat) {
+  const key = String(cat ?? '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, key) ? key : 'laptops';
+}
+
+function normalizeProduct(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name ?? '').trim();
+  const id = String(raw.id ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!name || !id) return null;
+
+  const category = normalizeCategory(raw.category);
+  const dailyRate = Math.round(Number(raw.dailyRate));
+  const buyPrice = Math.round(Number(raw.buyPrice));
+  if (!Number.isFinite(dailyRate) || dailyRate < 1) return null;
+
+  const image = sanitizeUrl(raw.image, './assets/product-epson-1080.png');
+  const galleryRaw = Array.isArray(raw.gallery) ? raw.gallery : [image];
+  const gallery = galleryRaw
+    .map((src) => sanitizeUrl(src, ''))
+    .filter(Boolean);
+  if (gallery.length === 0) gallery.push(image);
+
+  const specsRaw = Array.isArray(raw.specs) ? raw.specs : [];
+  const specs = specsRaw
+    .filter((pair) => Array.isArray(pair) && pair.length >= 2)
+    .map(([k, v]) => [String(k).trim(), String(v).trim()])
+    .filter(([k, v]) => k && v);
+
+  return {
+    id,
+    name,
+    category,
+    categoryLabel: CATEGORY_LABELS[category],
+    dailyRate,
+    buyPrice: Number.isFinite(buyPrice) && buyPrice >= 0 ? buyPrice : 0,
+    condition: String(raw.condition ?? 'Very good condition').trim() || 'Very good condition',
+    shortSpec: String(raw.shortSpec ?? '').trim() || CATEGORY_LABELS[category],
+    owner: String(raw.owner ?? 'RentIT Verified').trim() || 'RentIT Verified',
+    rating: String(raw.rating ?? '★ 5.0 (1)').trim() || '★ 5.0 (1)',
+    location: String(raw.location ?? 'India').trim() || 'India',
+    image,
+    gallery,
+    specs,
+    notes: String(raw.notes ?? '').trim(),
+    published: raw.published !== false,
+  };
+}
+
+function copyAllowlistedSection(defaults, incoming, imageKeys = new Set()) {
+  const result = {};
+  const source = incoming && typeof incoming === 'object' ? incoming : {};
+  for (const key of Object.keys(defaults)) {
+    const defVal = defaults[key];
+    const nextVal = source[key];
+    if (imageKeys.has(key)) {
+      result[key] = sanitizeUrl(nextVal, defVal);
+    } else if (typeof defVal === 'string') {
+      result[key] = typeof nextVal === 'string' && nextVal.trim() ? nextVal.trim() : defVal;
+    } else {
+      result[key] = defVal;
+    }
+  }
+  return result;
+}
+
+function normalizeSiteConfig(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const homeImgKeys = new Set(['heroImage', 'catImg0', 'catImg1', 'catImg2', 'catImg3']);
+  return {
+    maintenanceMode: source.maintenanceMode === true,
+    maintenanceMessage:
+      typeof source.maintenanceMessage === 'string' && source.maintenanceMessage.trim()
+        ? source.maintenanceMessage.trim()
+        : DEFAULT_SITE_CONFIG.maintenanceMessage,
+    brand: copyAllowlistedSection(DEFAULT_SITE_CONFIG.brand, source.brand),
+    home: copyAllowlistedSection(DEFAULT_SITE_CONFIG.home, source.home, homeImgKeys),
+    productsPage: copyAllowlistedSection(DEFAULT_SITE_CONFIG.productsPage, source.productsPage),
+    loginPage: copyAllowlistedSection(DEFAULT_SITE_CONFIG.loginPage, source.loginPage),
+  };
+}
+
+function getApiBase() {
+  return String(window.RENTIT_CONFIG?.apiBase ?? '').replace(/\/+$/, '');
+}
+
+async function apiRequest(path, options = {}) {
+  const base = getApiBase();
+  if (!base) return null;
+  const response = await fetch(`${base}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const err = new Error(payload?.message || `Request failed (${response.status})`);
+    err.status = response.status;
+    err.payload = payload;
+    throw err;
+  }
+  return payload;
+}
+
+function getProducts(includeHidden = false) {
+  const stored = safeJsonParse(safeStorageGet(PRODUCTS_KEY), null);
+  const rawList = Array.isArray(stored) ? stored : DEFAULT_PRODUCTS;
+  const normalized = rawList.map(normalizeProduct).filter(Boolean);
+  const list = normalized.length > 0 ? normalized : DEFAULT_PRODUCTS.map((p) => ({ ...p }));
+  return includeHidden ? list : list.filter((p) => p.published !== false);
+}
+
+async function syncProductsFromBackend() {
+  if (!getApiBase()) return getProducts(false);
+  try {
+    const data = await apiRequest('/api/products', { method: 'GET' });
+    if (Array.isArray(data)) {
+      const normalized = data.map(normalizeProduct).filter(Boolean);
+      safeStorageSet(PRODUCTS_KEY, normalized);
+      return normalized.filter((p) => p.published !== false);
+    }
+  } catch {
+    // Keep cached fallback if backend is temporarily unreachable
+  }
+  return getProducts(false);
+}
+
+function getSiteConfig() {
+  const stored = safeJsonParse(safeStorageGet(SITE_CONFIG_KEY), null);
+  return normalizeSiteConfig(stored);
+}
+
+async function syncSiteConfigFromBackend() {
+  if (!getApiBase()) return getSiteConfig();
+  try {
+    const data = await apiRequest('/api/site-config', { method: 'GET' });
+    if (data && typeof data === 'object') {
+      const normalized = normalizeSiteConfig(data);
+      safeStorageSet(SITE_CONFIG_KEY, normalized);
+      return normalized;
+    }
+  } catch {
+    // Keep cached fallback if backend is temporarily unreachable
+  }
+  return getSiteConfig();
+}
+
+function getSession() {
+  const parsed = safeJsonParse(safeStorageGet(SESSION_KEY), null);
+  if (!parsed || typeof parsed.email !== 'string' || !parsed.email.trim()) return null;
+  const role = parsed.role === 'superadmin' || parsed.role === 'admin' ? parsed.role : 'user';
+  return {
+    name: String(parsed.name || 'User').trim(),
+    email: parsed.email.trim(),
+    role,
+  };
+}
+
+function saveSession(name, email, role = 'user') {
+  const safeRole = role === 'superadmin' || role === 'admin' ? role : 'user';
+  safeStorageSet(SESSION_KEY, {
+    name: String(name || 'User').trim(),
+    email: String(email || '').trim(),
+    role: safeRole,
+  });
 }
 
 function clearSession() {
-  localStorage.removeItem(SESSION_KEY);
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+function applySiteConfig(config) {
+  const safeConfig = normalizeSiteConfig(config);
+
+  const shell = document.querySelector('.page-shell');
+  if (shell) {
+    let notice = document.getElementById('site-maintenance-notice');
+    if (safeConfig.maintenanceMode) {
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'site-maintenance-notice';
+        notice.className = 'site-notice';
+        notice.setAttribute('role', 'status');
+        shell.prepend(notice);
+      }
+      notice.textContent = safeConfig.maintenanceMessage;
+    } else if (notice) {
+      notice.remove();
+    }
+  }
+
+  document.querySelectorAll('[data-cms]').forEach((el) => {
+    const path = el.dataset.cms || '';
+    const [section, key] = path.split('.');
+    if (section && key && safeConfig[section] && typeof safeConfig[section][key] === 'string') {
+      el.textContent = safeConfig[section][key];
+    }
+  });
+
+  document.querySelectorAll('[data-cms-img]').forEach((img) => {
+    const path = img.dataset.cmsImg || '';
+    const [section, key] = path.split('.');
+    if (section && key && safeConfig[section] && typeof safeConfig[section][key] === 'string') {
+      img.src = sanitizeUrl(safeConfig[section][key], img.getAttribute('src') || './assets/hero-gear.png');
+    }
+  });
+
+  const searchInput = document.getElementById('product-search');
+  if (searchInput && safeConfig.productsPage.searchPlaceholder) {
+    searchInput.placeholder = safeConfig.productsPage.searchPlaceholder;
+  }
+
+  const guestNoteEl = document.getElementById('hero-guest-note');
+  if (guestNoteEl && !getSession()) {
+    guestNoteEl.textContent = safeConfig.home.guestNote;
+  }
 }
 
 // 1. Shared Header & Auth State
@@ -294,7 +653,14 @@ function initHeaderSession() {
   }
 
   if (signOutBtn) {
-    signOutBtn.addEventListener('click', () => {
+    signOutBtn.addEventListener('click', async () => {
+      if (getApiBase()) {
+        try {
+          await apiRequest('/api/auth/logout', { method: 'POST' });
+        } catch {
+          // Always clear client session on sign out
+        }
+      }
       clearSession();
       window.location.reload();
     });
@@ -310,6 +676,7 @@ function initLoginPage() {
   const passwordInput = document.getElementById('login-password');
   const togglePasswordBtn = document.getElementById('toggle-password-btn');
   const loginError = document.getElementById('login-error');
+  const submitBtn = loginForm.querySelector('button[type="submit"]');
   const forgotForm = document.getElementById('forgot-form');
   const forgotOpenBtn = document.getElementById('forgot-open-btn');
   const backToLoginBtn = document.getElementById('back-to-login-btn');
@@ -321,6 +688,17 @@ function initLoginPage() {
   const googleDemoBtn = document.getElementById('google-demo-btn');
   const googleCancelBtn = document.getElementById('google-cancel-btn');
 
+  const params = new URLSearchParams(window.location.search);
+  const nextParam = params.get('next');
+  let isSubmitting = false;
+
+  function resolvePostLoginUrl(role) {
+    if (nextParam === 'admin' && isAdminRole(role)) {
+      return './admin.html';
+    }
+    return './index.html';
+  }
+
   if (togglePasswordBtn && passwordInput) {
     togglePasswordBtn.addEventListener('click', () => {
       const isHidden = passwordInput.type === 'password';
@@ -329,8 +707,10 @@ function initLoginPage() {
     });
   }
 
-  loginForm.addEventListener('submit', (event) => {
+  loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
+
     const email = emailInput ? emailInput.value.trim() : '';
     const password = passwordInput ? passwordInput.value.trim() : '';
 
@@ -342,10 +722,38 @@ function initLoginPage() {
       return;
     }
 
+    if (loginError) loginError.hidden = true;
+
+    if (getApiBase()) {
+      isSubmitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        const user = res?.user || res;
+        if (!user || !user.email) {
+          throw new Error('Invalid authentication response from server.');
+        }
+        saveSession(user.name || 'User', user.email, user.role || 'user');
+        window.location.href = resolvePostLoginUrl(user.role);
+      } catch (err) {
+        if (loginError) {
+          loginError.textContent = err.message || 'Invalid credentials.';
+          loginError.hidden = false;
+        }
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
     const rawName = email.split('@')[0].replace(/[._-]/g, ' ');
     const displayName = rawName.replace(/\b\w/g, (c) => c.toUpperCase()) || 'User';
-    saveSession(displayName, email);
-    window.location.href = './index.html';
+    saveSession(displayName, email, 'user');
+    window.location.href = resolvePostLoginUrl('user');
   });
 
   if (forgotOpenBtn && forgotForm) {
@@ -386,7 +794,7 @@ function initLoginPage() {
 
   if (googleDemoBtn) {
     googleDemoBtn.addEventListener('click', () => {
-      saveSession('Demo User', 'demo.user@rentit.in');
+      saveSession('Demo User', 'demo.user@rentit.in', 'user');
       window.location.href = './index.html';
     });
   }
@@ -397,6 +805,7 @@ function initProductsPage() {
   const grid = document.getElementById('product-grid');
   if (!grid) return;
 
+  let catalog = getProducts(false);
   const params = new URLSearchParams(window.location.search);
   let activeCat = params.get('cat') || 'all';
   let priceRange = 'all';
@@ -442,7 +851,7 @@ function initProductsPage() {
   function renderProducts() {
     const q = searchQuery.trim().toLowerCase();
     const matchesPrice = PRICE_RANGES[priceRange];
-    const list = PRODUCTS.filter((p) => {
+    const list = catalog.filter((p) => {
       if (activeCat !== 'all' && p.category !== activeCat) return false;
       if (matchesPrice && !matchesPrice(p.dailyRate)) return false;
       if (q && !p.name.toLowerCase().includes(q) && !p.categoryLabel.toLowerCase().includes(q)) {
@@ -488,12 +897,12 @@ function initProductsPage() {
         (p) => `
         <article class="product-card">
           <div class="product-card__media">
-            <img src="${p.image}" alt="${p.name}" class="product-card__img" />
+            <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
           </div>
-          <p class="eyebrow">${p.categoryLabel}</p>
-          <h3 class="product-card__title">${p.name}</h3>
-          <p class="body-muted-sm">Rent from ${formatInr(p.dailyRate)} / day</p>
-          <a href="./device.html?id=${p.id}" class="btn-outline-sm">View device</a>
+          <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
+          <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
+          <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
+          <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View device</a>
         </article>
       `
       )
@@ -560,6 +969,13 @@ function initProductsPage() {
   if (dropdownResetBtn) dropdownResetBtn.addEventListener('click', resetAllFilters);
 
   renderProducts();
+
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderProducts();
+    });
+  }
 }
 
 // 4. Device Details Page
@@ -567,52 +983,7 @@ function initDevicePage() {
   const titleEl = document.getElementById('device-title');
   if (!titleEl) return;
 
-  const params = new URLSearchParams(window.location.search);
-  const id = params.get('id');
-  const product = PRODUCTS.find((p) => p.id === id) || PRODUCTS[0];
-
-  document.title = `${product.name} — rentIT`;
-  document.getElementById('device-breadcrumb').textContent = `← ${product.categoryLabel} / DEVICE DETAILS`;
-  titleEl.textContent = product.name;
-  document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
-  document.getElementById('device-condition').textContent = product.condition;
-  document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
-  document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
-  document.getElementById('device-notes').textContent = product.notes;
-  document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
-  document.getElementById('device-location').textContent = product.location;
-
-  const mainImg = document.getElementById('device-main-img');
-  mainImg.src = product.image;
-  mainImg.alt = product.name;
-
-  const specsEl = document.getElementById('device-specs');
-  specsEl.innerHTML = product.specs
-    .map(([label, val]) => `<div class="kv-row"><span>${label}</span><strong>${val}</strong></div>`)
-    .join('');
-
-  const thumbsEl = document.getElementById('device-thumbs');
-  const gallery = product.gallery || [product.image];
-  if (gallery.length > 1) {
-    thumbsEl.innerHTML = gallery
-      .map(
-        (img, i) => `
-        <button type="button" class="gallery-thumb${i === 0 ? ' gallery-thumb--active' : ''}" data-src="${img}">
-          <img src="${img}" alt="${product.name} view ${i + 1}" />
-        </button>
-      `
-      )
-      .join('');
-    thumbsEl.querySelectorAll('.gallery-thumb').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        mainImg.src = btn.dataset.src;
-        thumbsEl.querySelectorAll('.gallery-thumb').forEach((b) => b.classList.remove('gallery-thumb--active'));
-        btn.classList.add('gallery-thumb--active');
-      });
-    });
-  } else {
-    thumbsEl.hidden = true;
-  }
+  let currentProduct = null;
 
   const msgEl = document.getElementById('device-action-msg');
   function showMsg(text) {
@@ -622,17 +993,118 @@ function initDevicePage() {
   }
 
   document.getElementById('request-rental-btn')?.addEventListener('click', () => {
-    showMsg(`Rental request prepared for ${product.name} (${formatInr(product.dailyRate)} / day).`);
+    if (!currentProduct) return;
+    showMsg(`Rental request prepared for ${currentProduct.name} (${formatInr(currentProduct.dailyRate)} / day).`);
   });
   document.getElementById('buy-now-btn')?.addEventListener('click', () => {
-    showMsg(`Purchase selected for ${product.name} (${formatInr(product.buyPrice)}).`);
+    if (!currentProduct) return;
+    showMsg(`Purchase selected for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
   });
   document.getElementById('make-offer-btn')?.addEventListener('click', () => {
-    showMsg(`Offer prompt opened for ${product.owner} on ${product.name}.`);
+    if (!currentProduct) return;
+    showMsg(`Offer prompt opened for ${currentProduct.owner} on ${currentProduct.name}.`);
   });
+
+  function renderDevice(catalog) {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    const product = catalog.find((p) => p.id === id) || catalog[0];
+    currentProduct = product || null;
+
+    if (!product) {
+      document.title = 'No devices available — rentIT';
+      titleEl.textContent = 'No devices available';
+      document.getElementById('device-subtitle').textContent = 'Check back soon or browse the catalog.';
+      return;
+    }
+
+    document.title = `${product.name} — rentIT`;
+    document.getElementById('device-breadcrumb').textContent = `← ${product.categoryLabel} / DEVICE DETAILS`;
+    titleEl.textContent = product.name;
+    document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
+    document.getElementById('device-condition').textContent = product.condition;
+    document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
+    document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
+    document.getElementById('device-notes').textContent = product.notes;
+    document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
+    document.getElementById('device-location').textContent = product.location;
+
+    const mainImg = document.getElementById('device-main-img');
+    mainImg.src = sanitizeUrl(product.image);
+    mainImg.alt = product.name;
+
+    const specsEl = document.getElementById('device-specs');
+    specsEl.innerHTML = (product.specs || [])
+      .map(
+        ([label, val]) =>
+          `<div class="kv-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(val)}</strong></div>`
+      )
+      .join('');
+
+    const thumbsEl = document.getElementById('device-thumbs');
+    const gallery = (product.gallery && product.gallery.length ? product.gallery : [product.image])
+      .map((src) => sanitizeUrl(src, ''))
+      .filter(Boolean);
+
+    if (gallery.length > 1) {
+      thumbsEl.hidden = false;
+      thumbsEl.innerHTML = gallery
+        .map(
+          (img, i) => `
+          <button type="button" class="gallery-thumb${i === 0 ? ' gallery-thumb--active' : ''}" data-src="${escapeHtml(img)}">
+            <img src="${escapeHtml(img)}" alt="${escapeHtml(product.name)} view ${i + 1}" />
+          </button>
+        `
+        )
+        .join('');
+      thumbsEl.querySelectorAll('.gallery-thumb').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mainImg.src = sanitizeUrl(btn.dataset.src);
+          thumbsEl.querySelectorAll('.gallery-thumb').forEach((b) => b.classList.remove('gallery-thumb--active'));
+          btn.classList.add('gallery-thumb--active');
+        });
+      });
+    } else {
+      thumbsEl.hidden = true;
+    }
+  }
+
+  renderDevice(getProducts(false));
+  if (getApiBase()) {
+    syncProductsFromBackend().then(renderDevice);
+  }
 }
 
+window.RentitStore = Object.freeze({
+  PRODUCTS_KEY,
+  SITE_CONFIG_KEY,
+  CATEGORY_LABELS,
+  DEFAULT_PRODUCTS,
+  DEFAULT_SITE_CONFIG,
+  getApiBase,
+  apiRequest,
+  getProducts,
+  getSiteConfig,
+  getSession,
+  saveSession,
+  clearSession,
+  isAdminRole,
+  formatInr,
+  escapeHtml,
+  sanitizeUrl,
+  safeJsonParse,
+  safeStorageGet,
+  safeStorageSet,
+  normalizeProduct,
+  normalizeSiteConfig,
+  normalizeCategory,
+});
+
 document.addEventListener('DOMContentLoaded', () => {
+  applySiteConfig(getSiteConfig());
+  if (getApiBase()) {
+    syncSiteConfigFromBackend().then(applySiteConfig);
+  }
   initHeaderSession();
   initLoginPage();
   initProductsPage();

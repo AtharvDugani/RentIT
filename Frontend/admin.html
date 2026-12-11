@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Admin Console — rentIT</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./admin.css" />
+  </head>
+  <body>
+    <!-- Fail-closed Gate Screen (visible until admin/superadmin session is verified) -->
+    <section id="admin-gate" class="admin-gate" aria-live="polite">
+      <div class="admin-gate__card">
+        <p class="eyebrow">RESTRICTED ACCESS</p>
+        <h1 id="admin-gate-title" class="admin-gate__title">Verifying permissions…</h1>
+        <p id="admin-gate-msg" class="admin-gate__text">
+          Checking session with authorization server. Only admin or superadmin accounts may enter.
+        </p>
+        <div id="admin-gate-actions" hidden>
+          <a href="./index.html" class="btn-neon-sm">Return to storefront</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Application Shell (stays hidden until authorized) -->
+    <div id="admin-app" class="admin-shell" hidden>
+      <header class="admin-topbar">
+        <div class="admin-topbar__inner">
+          <div class="admin-topbar__brand">
+            <a href="./index.html" class="site-logo" aria-label="rentIT storefront">
+              <span class="site-logo__icon-wrap">
+                <img src="./assets/logo-arrow.png" alt="" class="site-logo__icon" />
+              </span>
+              <span class="site-logo__wordmark">rentIT</span>
+            </a>
+            <span id="admin-role-badge" class="admin-role-pill">ADMIN</span>
+          </div>
+
+          <div class="admin-topbar__actions">
+            <span id="admin-user-label" class="admin-topbar__user"></span>
+            <a href="./index.html" target="_blank" rel="noopener noreferrer" class="admin-btn-dark">
+              View site ↗
+            </a>
+            <button type="button" id="admin-signout-btn" class="admin-btn-dark">Sign out</button>
+          </div>
+        </div>
+      </header>
+
+      <nav class="admin-tabs" aria-label="Admin sections">
+        <div class="admin-tabs__inner">
+          <button type="button" class="admin-tab-btn admin-tab-btn--active" data-tab="products">
+            Products & Cards
+          </button>
+          <button type="button" class="admin-tab-btn" data-tab="content">
+            Website Content
+          </button>
+          <button type="button" class="admin-tab-btn" data-tab="system">
+            Backend & Superadmin
+          </button>
+        </div>
+      </nav>
+
+      <main class="admin-main">
+        <!-- Tab 1: Products CRUD -->
+        <section id="tab-products" class="admin-tab-panel">
+          <div class="admin-stats">
+            <div class="admin-stat-card">
+              <p class="eyebrow">TOTAL PRODUCTS</p>
+              <strong id="stat-total" class="admin-stat-card__value">0</strong>
+            </div>
+            <div class="admin-stat-card">
+              <p class="eyebrow">PUBLISHED LIVE</p>
+              <strong id="stat-live" class="admin-stat-card__value">0</strong>
+            </div>
+            <div class="admin-stat-card">
+              <p class="eyebrow">HIDDEN DRAFTS</p>
+              <strong id="stat-hidden" class="admin-stat-card__value">0</strong>
+            </div>
+            <div class="admin-stat-card">
+              <p class="eyebrow">AVG DAILY RATE</p>
+              <strong id="stat-avg-rate" class="admin-stat-card__value">₹0</strong>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-top: 20px">
+            <div class="admin-toolbar">
+              <div class="admin-toolbar__filters">
+                <input
+                  id="admin-prod-search"
+                  type="search"
+                  class="admin-input admin-toolbar__search"
+                  placeholder="Search products by name, owner, ID…"
+                />
+                <select id="admin-prod-cat" class="admin-select admin-toolbar__select" aria-label="Filter by category">
+                  <option value="all">All categories</option>
+                  <option value="laptops">Laptops</option>
+                  <option value="projectors">Projectors</option>
+                  <option value="cameras">Cameras</option>
+                  <option value="gaming-consoles">Gaming consoles</option>
+                </select>
+                <select id="admin-prod-status" class="admin-select admin-toolbar__select" aria-label="Filter by status">
+                  <option value="all">All statuses</option>
+                  <option value="live">Published only</option>
+                  <option value="hidden">Hidden only</option>
+                </select>
+              </div>
+              <button type="button" id="push-product-btn" class="btn-neon-sm">
+                + Push product card
+              </button>
+            </div>
+
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Device</th>
+                    <th>Category</th>
+                    <th>Daily Rate</th>
+                    <th>Buy Price</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-products-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Website Content Editor -->
+        <section id="tab-content" class="admin-tab-panel" hidden>
+          <form id="site-config-form" novalidate>
+            <div class="admin-card">
+              <div class="admin-card__head">
+                <div>
+                  <p class="eyebrow">GLOBAL CONTROLS</p>
+                  <h2 class="admin-card__title">Brand & Storefront Banner</h2>
+                </div>
+                <button type="submit" class="btn-neon-sm">Save website changes</button>
+              </div>
+
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-wordmark">Brand wordmark</label>
+                  <input id="cfg-wordmark" name="brand.wordmark" class="admin-input" required />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-header-cta">Header primary CTA label</label>
+                  <input id="cfg-header-cta" name="brand.headerCta" class="admin-input" required />
+                </div>
+                <div class="admin-field admin-field--full">
+                  <label class="admin-checkbox-row">
+                    <input id="cfg-maint-mode" type="checkbox" name="maintenanceMode" />
+                    <span>Show top site-wide notice / maintenance banner</span>
+                  </label>
+                </div>
+                <div class="admin-field admin-field--full">
+                  <label class="admin-field__label" for="cfg-maint-msg">Banner message</label>
+                  <input id="cfg-maint-msg" name="maintenanceMessage" class="admin-input" />
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-card" style="margin-top: 20px">
+              <p class="eyebrow">HOMEPAGE HERO & CLOSING BANNER</p>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-hero-badge">Hero badge text</label>
+                  <input id="cfg-hero-badge" name="home.heroBadge" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-hero-img">Hero image URL / path</label>
+                  <input id="cfg-hero-img" name="home.heroImage" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-hero-t1">Hero headline line 1</label>
+                  <input id="cfg-hero-t1" name="home.heroTitle1" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-hero-t2">Hero headline accent line 2</label>
+                  <input id="cfg-hero-t2" name="home.heroTitle2" class="admin-input" />
+                </div>
+                <div class="admin-field admin-field--full">
+                  <label class="admin-field__label" for="cfg-hero-sub">Hero subtitle</label>
+                  <textarea id="cfg-hero-sub" name="home.heroSubtitle" class="admin-textarea"></textarea>
+                </div>
+                <div class="admin-field admin-field--full">
+                  <label class="admin-field__label" for="cfg-guest-note">Signed-out guest note</label>
+                  <input id="cfg-guest-note" name="home.guestNote" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-closing-title">Closing banner title</label>
+                  <input id="cfg-closing-title" name="home.closingTitle" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-closing-cta">Closing button label</label>
+                  <input id="cfg-closing-cta" name="home.closingCta" class="admin-input" />
+                </div>
+                <div class="admin-field admin-field--full">
+                  <label class="admin-field__label" for="cfg-closing-sub">Closing banner subtitle</label>
+                  <input id="cfg-closing-sub" name="home.closingSubtitle" class="admin-input" />
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-card" style="margin-top: 20px">
+              <p class="eyebrow">HOMEPAGE CATEGORIES & HOW IT WORKS</p>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat-eyebrow">Category section eyebrow</label>
+                  <input id="cfg-cat-eyebrow" name="home.catEyebrow" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat-title">Category section heading</label>
+                  <input id="cfg-cat-title" name="home.catTitle" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat0-t">Card 1 title (Laptops)</label>
+                  <input id="cfg-cat0-t" name="home.catTitle0" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat0-d">Card 1 description</label>
+                  <input id="cfg-cat0-d" name="home.catDesc0" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat1-t">Card 2 title (Projectors)</label>
+                  <input id="cfg-cat1-t" name="home.catTitle1" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat1-d">Card 2 description</label>
+                  <input id="cfg-cat1-d" name="home.catDesc1" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat2-t">Card 3 title (Cameras)</label>
+                  <input id="cfg-cat2-t" name="home.catTitle2" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat2-d">Card 3 description</label>
+                  <input id="cfg-cat2-d" name="home.catDesc2" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat3-t">Card 4 title (Gaming consoles)</label>
+                  <input id="cfg-cat3-t" name="home.catTitle3" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-cat3-d">Card 4 description</label>
+                  <input id="cfg-cat3-d" name="home.catDesc3" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-how-eyebrow">How It Works eyebrow</label>
+                  <input id="cfg-how-eyebrow" name="home.howEyebrow" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-how-s0">Step 01 title</label>
+                  <input id="cfg-how-s0" name="home.howStep0" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-how-s1">Step 02 title</label>
+                  <input id="cfg-how-s1" name="home.howStep1" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-how-s2">Step 03 title</label>
+                  <input id="cfg-how-s2" name="home.howStep2" class="admin-input" />
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-card" style="margin-top: 20px">
+              <p class="eyebrow">PRODUCTS & SIGN-IN PAGES</p>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-prod-eyebrow">Products eyebrow</label>
+                  <input id="cfg-prod-eyebrow" name="productsPage.eyebrow" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-prod-title">Products heading</label>
+                  <input id="cfg-prod-title" name="productsPage.title" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-prod-sub">Products subtitle</label>
+                  <input id="cfg-prod-sub" name="productsPage.subtitle" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-prod-ph">Search input placeholder</label>
+                  <input id="cfg-prod-ph" name="productsPage.searchPlaceholder" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-login-title">Sign-in card title</label>
+                  <input id="cfg-login-title" name="loginPage.cardTitle" class="admin-input" />
+                </div>
+                <div class="admin-field">
+                  <label class="admin-field__label" for="cfg-login-sub">Sign-in card subtitle</label>
+                  <input id="cfg-login-sub" name="loginPage.cardSubtitle" class="admin-input" />
+                </div>
+              </div>
+              <div class="admin-card__head" style="justify-content: flex-end">
+                <button type="submit" id="save-site-config-btn" class="btn-neon-sm">
+                  Save website changes
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tab 3: Backend Sync & Superadmin Controls -->
+        <section id="tab-system" class="admin-tab-panel" hidden>
+          <div class="admin-card">
+            <div class="admin-card__head">
+              <div>
+                <p class="eyebrow">BACKEND HANDOFF</p>
+                <h2 class="admin-card__title">API Integration & Data Backup</h2>
+              </div>
+              <span id="backend-mode-pill" class="admin-status-badge admin-status-badge--live">
+                Local Frontend Store
+              </span>
+            </div>
+            <p class="body-muted">
+              Set <code>window.RENTIT_CONFIG.apiBase</code> in <code>script.js</code> to connect
+              your backend server. Requests automatically send <code>credentials: 'include'</code>
+              for HttpOnly cookie sessions and enforce server-side 401/403 verification.
+            </p>
+            <pre class="admin-code-box">POST   /api/auth/login          -> { user: { name, email, role } }
+POST   /api/auth/logout         -> clears auth cookie
+GET    /api/admin/me            -> 200 { user } (must verify role === 'admin' | 'superadmin')
+GET    /api/products            -> Product[] (public returns published; admin returns all)
+POST   /api/products            -> create product card (admin/superadmin)
+PUT    /api/products/:id        -> update product card (admin/superadmin)
+DELETE /api/products/:id        -> delete product card (admin/superadmin)
+GET    /api/site-config         -> SiteConfig
+PUT    /api/site-config         -> save SiteConfig (admin/superadmin)
+GET    /api/admin/users         -> User[] (superadmin only)
+PATCH  /api/admin/users/:id/role -> { role } (superadmin only)</pre>
+
+            <div class="admin-row-actions" style="flex-wrap: wrap">
+              <button type="button" id="export-json-btn" class="btn-outline-sm">
+                Export catalog & config (.json)
+              </button>
+              <label class="btn-outline-sm" style="cursor: pointer">
+                <span>Import JSON</span>
+                <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <!-- Strictly Superadmin-Only Section -->
+          <div class="admin-card" style="margin-top: 20px">
+            <div class="admin-card__head">
+              <div>
+                <p class="eyebrow">SUPERADMIN ONLY</p>
+                <h2 class="admin-card__title">Role Management & Factory Reset</h2>
+              </div>
+            </div>
+
+            <div id="superadmin-locked-note" class="admin-lock-note" hidden>
+              Signed in with standard <strong>Admin</strong> permissions. Only a
+              <strong>Superadmin</strong> account can manage user roles or reset the entire storefront
+              to factory defaults.
+            </div>
+
+            <div id="superadmin-controls" hidden>
+              <div id="superadmin-users-wrap" style="margin-bottom: 16px">
+                <p class="admin-field__label" style="margin-bottom: 8px">
+                  Account Role Access (connect backend API to manage live database accounts)
+                </p>
+                <div class="admin-table-wrap">
+                  <table class="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                      </tr>
+                    </thead>
+                    <tbody id="superadmin-users-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="section-divider"></div>
+              <div class="admin-card__head" style="margin-top: 14px">
+                <div>
+                  <strong style="font-size: 14px; color: #8f2323">Factory reset storefront</strong>
+                  <p class="admin-field__hint">
+                    Restores default 12 product cards and default website copy.
+                  </p>
+                </div>
+                <button type="button" id="factory-reset-btn" class="admin-btn-danger">
+                  Reset all defaults
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Push / Edit Product Modal -->
+    <div id="product-modal" class="modal-backdrop" hidden>
+      <div class="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+        <div class="admin-card__head">
+          <div>
+            <p class="eyebrow">CATALOG EDITOR</p>
+            <h2 id="product-modal-title" class="admin-card__title">Push Product Card</h2>
+          </div>
+          <button type="button" id="product-modal-close" class="btn-outline-sm">Close</button>
+        </div>
+
+        <form id="product-editor-form" novalidate>
+          <div class="admin-form-grid">
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-name">Product name *</label>
+              <input id="prod-name" class="admin-input" placeholder="e.g. Sony FX3 Cinema Line" required />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-id">URL slug ID *</label>
+              <input id="prod-id" class="admin-input" placeholder="e.g. sony-fx3" required />
+              <span class="admin-field__hint">Lowercase letters, numbers, and hyphens only.</span>
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-cat">Category *</label>
+              <select id="prod-cat" class="admin-select" required>
+                <option value="laptops">Laptops</option>
+                <option value="projectors">Projectors</option>
+                <option value="cameras">Cameras</option>
+                <option value="gaming-consoles">Gaming consoles</option>
+              </select>
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-condition">Condition</label>
+              <input id="prod-condition" class="admin-input" placeholder="Like new condition" />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-daily">Daily rental rate (₹) *</label>
+              <input id="prod-daily" type="number" min="1" step="1" class="admin-input" required />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-buy">Purchase price (₹)</label>
+              <input id="prod-buy" type="number" min="0" step="1" class="admin-input" />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-short">Short spec summary</label>
+              <input id="prod-short" class="admin-input" placeholder="Full HD · 3,800 lm" />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-owner">Owner name</label>
+              <input id="prod-owner" class="admin-input" placeholder="Maya Chen" />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-rating">Rating badge</label>
+              <input id="prod-rating" class="admin-input" placeholder="★ 4.9 (24)" />
+            </div>
+
+            <div class="admin-field">
+              <label class="admin-field__label" for="prod-location">Location</label>
+              <input id="prod-location" class="admin-input" placeholder="Mumbai, IN" />
+            </div>
+
+            <div class="admin-field admin-field--full">
+              <label class="admin-field__label" for="prod-image">Primary image path / URL *</label>
+              <div class="admin-image-row">
+                <img
+                  id="prod-image-preview"
+                  src="./assets/product-epson-1080.png"
+                  alt="Preview"
+                  class="admin-image-preview"
+                />
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+                  <input
+                    id="prod-image"
+                    class="admin-input"
+                    placeholder="./assets/product-epson-1080.png or https://..."
+                    required
+                  />
+                  <select id="prod-image-preset" class="admin-select" aria-label="Choose existing asset">
+                    <option value="">Or pick a local asset…</option>
+                    <option value="./assets/product-epson-1080.png">Epson Home Cinema 1080</option>
+                    <option value="./assets/product-benq-th575.png">BenQ TH575</option>
+                    <option value="./assets/product-nebula-capsule.png">Anker Nebula Capsule 3</option>
+                    <option value="./assets/product-macbook-air.png">MacBook Air 13 (M3)</option>
+                    <option value="./assets/product-thinkpad-x1.png">ThinkPad X1 Carbon</option>
+                    <option value="./assets/product-rog-g14.png">ROG Zephyrus G14</option>
+                    <option value="./assets/product-sony-a7iv.png">Sony a7 IV</option>
+                    <option value="./assets/product-canon-r6.png">Canon EOS R6 Mark II</option>
+                    <option value="./assets/product-fujifilm-xt5.png">Fujifilm X-T5</option>
+                    <option value="./assets/product-ps5.png">PlayStation 5</option>
+                    <option value="./assets/product-xbox-x.png">Xbox Series X</option>
+                    <option value="./assets/product-switch-oled.png">Nintendo Switch OLED</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-field admin-field--full">
+              <label class="admin-field__label" for="prod-gallery">Gallery image URLs (comma-separated, optional)</label>
+              <input id="prod-gallery" class="admin-input" placeholder="./assets/img1.png, ./assets/img2.png" />
+            </div>
+
+            <div class="admin-field admin-field--full">
+              <div class="admin-card__head" style="margin-bottom: 6px">
+                <span class="admin-field__label">Specifications</span>
+                <button type="button" id="add-spec-row-btn" class="btn-outline-sm">+ Add spec</button>
+              </div>
+              <div id="prod-specs-list"></div>
+            </div>
+
+            <div class="admin-field admin-field--full">
+              <label class="admin-field__label" for="prod-notes">Listing notes</label>
+              <textarea id="prod-notes" class="admin-textarea" placeholder="Accessories, condition notes…"></textarea>
+            </div>
+
+            <div class="admin-field admin-field--full">
+              <label class="admin-checkbox-row">
+                <input id="prod-published" type="checkbox" checked />
+                <span>Published (visible on storefront)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="product-form-error" class="status-banner status-banner--error" style="margin-top: 12px" hidden></div>
+
+          <div class="admin-card__head" style="justify-content: flex-end; margin-top: 16px">
+            <button type="button" id="product-cancel-btn" class="btn-outline-sm">Cancel</button>
+            <button type="submit" id="product-save-btn" class="btn-neon-sm">Save product card</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Confirmation Dialog Modal -->
+    <div id="confirm-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <p class="eyebrow">CONFIRM ACTION</p>
+        <h2 id="confirm-title" class="modal-card__title">Are you sure?</h2>
+        <p id="confirm-desc" class="modal-card__desc"></p>
+        <div class="modal-card__actions">
+          <button type="button" id="confirm-ok-btn" class="admin-btn-danger">Confirm</button>
+          <button type="button" id="confirm-cancel-btn" class="btn-outline-sm">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="admin-toast" class="admin-toast" role="status" hidden></div>
+
+    <script src="./script.js"></script>
+    <script src="./admin.js"></script>
+  </body>
+</html>
