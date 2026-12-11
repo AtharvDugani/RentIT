@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Products — rentIT</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <!-- Header -->
+      <header class="site-header">
+        <div class="site-header__inner">
+          <a href="./index.html" class="site-logo" aria-label="rentIT home">
+            <span class="site-logo__icon-wrap">
+              <img src="./assets/logo-arrow.png" alt="" class="site-logo__icon" />
+            </span>
+            <span class="site-logo__wordmark">rentIT</span>
+          </a>
+
+          <nav class="site-header__nav" aria-label="Primary">
+            <a href="./products.html" class="site-header__link">browse</a>
+            <a href="./index.html#how-it-works" class="site-header__link">about us</a>
+            <a href="./index.html#browse-rental-gear" class="site-header__link">list a device</a>
+          </nav>
+
+          <div class="site-header__actions">
+            <a href="./products.html" class="header-cta">
+              <span class="header-cta__content">
+                <span class="header-cta__text">Browse rentals</span>
+                <span class="header-cta__arrow-box" aria-hidden="true">
+                  <span class="header-cta__arrow-rot">
+                    <img src="./assets/header-cta-arrow.svg" alt="" width="18" height="14" />
+                  </span>
+                </span>
+              </span>
+            </a>
+
+            <div class="profile-menu-wrap">
+              <button
+                type="button"
+                id="profile-menu-btn"
+                class="profile-menu-btn"
+                aria-label="Account menu"
+              >
+                <img src="./assets/account-icon.svg" alt="" width="22" height="22" />
+              </button>
+
+              <div id="profile-dropdown" class="profile-dropdown" hidden>
+                <div class="profile-dropdown__header">
+                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
+                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                </div>
+                <div class="profile-dropdown__divider"></div>
+                <button
+                  type="button"
+                  id="sign-out-btn"
+                  class="profile-dropdown__item profile-dropdown__item--danger"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Marketplace Navigation -->
+      <nav class="marketplace-nav" aria-label="Marketplace">
+        <div class="marketplace-nav__inner">
+          <a href="./index.html" class="marketplace-nav__item">Home</a>
+          <a href="./products.html" class="marketplace-nav__item marketplace-nav__item--active">Devices</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My rentals</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./index.html#browse-rental-gear" class="marketplace-nav__item">Sell a device</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My listings</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wallet</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Notifications</a>
+          <a href="./index.html#how-it-works" class="marketplace-nav__item">Help</a>
+
+          <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
+            <span class="marketplace-nav__search-icon" aria-hidden="true">
+              <img src="./assets/search-icon.svg" alt="" width="13" height="13" />
+            </span>
+            <span>Search gear</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Products Workspace -->
+      <main class="page-main">
+        <section class="page-body">
+          <div class="page-body__inner">
+            <div class="page-intro">
+              <p class="eyebrow">MARKETPLACE / SEARCH</p>
+              <h1 class="page-intro__title">Products</h1>
+              <p class="page-intro__subtitle">
+                Browse projectors, laptops, cameras, and gaming consoles.
+              </p>
+            </div>
+
+            <!-- Search Bar + Filters Icon Menu -->
+            <div class="search-bar-row">
+              <label class="search-input-box" for="product-search">
+                <img src="./assets/search-icon.svg" alt="" width="18" height="18" />
+                <input
+                  id="product-search"
+                  type="search"
+                  class="search-input-box__input"
+                  placeholder="Search by device or brand"
+                />
+              </label>
+
+              <div class="filter-popover">
+                <button
+                  type="button"
+                  id="filters-toggle-btn"
+                  class="chip-sage filter-trigger-btn"
+                  aria-expanded="false"
+                  aria-controls="filters-dropdown"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M2 4h12M4 8h8M6 12h4"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <span>Filters</span>
+                  <span id="active-filter-badge" class="filter-trigger-badge" hidden>0</span>
+                </button>
+
+                <div id="filters-dropdown" class="filter-dropdown" role="dialog" aria-label="Sort and filter products" hidden>
+                  <div class="filter-dropdown__section">
+                    <p class="eyebrow">SORT BY</p>
+                    <div class="filter-chip-group" id="sort-options">
+                      <button type="button" class="filter-option-btn filter-option-btn--active" data-sort="featured">Featured</button>
+                      <button type="button" class="filter-option-btn" data-sort="price-asc">Price: Low to High</button>
+                      <button type="button" class="filter-option-btn" data-sort="price-desc">Price: High to Low</button>
+                      <button type="button" class="filter-option-btn" data-sort="name-asc">Name: A–Z</button>
+                    </div>
+                  </div>
+
+                  <div class="filter-dropdown__divider"></div>
+
+                  <div class="filter-dropdown__section">
+                    <p class="eyebrow">DAILY RENTAL PRICE</p>
+                    <div class="filter-chip-group" id="price-filters">
+                      <button type="button" class="filter-option-btn filter-option-btn--active" data-price="all">Any price</button>
+                      <button type="button" class="filter-option-btn" data-price="1000-2500">₹1,000 – ₹2,500</button>
+                      <button type="button" class="filter-option-btn" data-price="2500-3500">₹2,500 – ₹3,500</button>
+                      <button type="button" class="filter-option-btn" data-price="3500-plus">Above ₹3,500</button>
+                    </div>
+                  </div>
+
+                  <div class="filter-dropdown__footer">
+                    <button type="button" id="dropdown-reset-btn" class="btn-outline-sm">Reset all</button>
+                    <button type="button" id="filters-done-btn" class="btn-neon-sm">Done</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Categories Sidebar + Product Grid -->
+            <div class="catalog-workspace">
+              <aside class="filter-panel" aria-label="Device categories">
+                <h2 class="filter-panel__heading">Categories</h2>
+                <p class="eyebrow">BROWSE BY CATEGORY</p>
+                <div class="filter-panel__list" id="category-filters">
+                  <button type="button" class="filter-cat-btn filter-cat-btn--active" data-cat="all">
+                    All devices
+                  </button>
+                  <button type="button" class="filter-cat-btn" data-cat="laptops">Laptops</button>
+                  <button type="button" class="filter-cat-btn" data-cat="cameras">Cameras</button>
+                  <button type="button" class="filter-cat-btn" data-cat="gaming-consoles">
+                    Gaming consoles
+                  </button>
+                  <button type="button" class="filter-cat-btn" data-cat="projectors">
+                    Projectors
+                  </button>
+                </div>
+              </aside>
+
+              <div class="catalog-results">
+                <div class="catalog-results__header">
+                  <p id="results-count" class="catalog-results__count">12 results</p>
+                  <button type="button" id="reset-filters-btn" class="btn-outline-sm" hidden>
+                    Reset filters
+                  </button>
+                </div>
+                <div id="product-grid" class="product-grid"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
