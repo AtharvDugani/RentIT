@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Device details — rentIT</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <!-- Header -->
+      <header class="site-header">
+        <div class="site-header__inner">
+          <a href="./index.html" class="site-logo" aria-label="rentIT home">
+            <span class="site-logo__icon-wrap">
+              <img src="./assets/logo-arrow.png" alt="" class="site-logo__icon" />
+            </span>
+            <span class="site-logo__wordmark">rentIT</span>
+          </a>
+
+          <nav class="site-header__nav" aria-label="Primary">
+            <a href="./products.html" class="site-header__link">browse</a>
+            <a href="./index.html#how-it-works" class="site-header__link">about us</a>
+            <a href="./index.html#browse-rental-gear" class="site-header__link">list a device</a>
+          </nav>
+
+          <div class="site-header__actions">
+            <a href="./products.html" class="header-cta">
+              <span class="header-cta__content">
+                <span class="header-cta__text">Browse rentals</span>
+                <span class="header-cta__arrow-box" aria-hidden="true">
+                  <span class="header-cta__arrow-rot">
+                    <img src="./assets/header-cta-arrow.svg" alt="" width="18" height="14" />
+                  </span>
+                </span>
+              </span>
+            </a>
+
+            <div class="profile-menu-wrap">
+              <button
+                type="button"
+                id="profile-menu-btn"
+                class="profile-menu-btn"
+                aria-label="Account menu"
+              >
+                <img src="./assets/account-icon.svg" alt="" width="22" height="22" />
+              </button>
+
+              <div id="profile-dropdown" class="profile-dropdown" hidden>
+                <div class="profile-dropdown__header">
+                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
+                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                </div>
+                <div class="profile-dropdown__divider"></div>
+                <button
+                  type="button"
+                  id="sign-out-btn"
+                  class="profile-dropdown__item profile-dropdown__item--danger"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Marketplace Navigation -->
+      <nav class="marketplace-nav" aria-label="Marketplace">
+        <div class="marketplace-nav__inner">
+          <a href="./index.html" class="marketplace-nav__item">Home</a>
+          <a href="./products.html" class="marketplace-nav__item marketplace-nav__item--active">Devices</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My rentals</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./index.html#browse-rental-gear" class="marketplace-nav__item">Sell a device</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My listings</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wallet</a>
+          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Notifications</a>
+          <a href="./index.html#how-it-works" class="marketplace-nav__item">Help</a>
+
+          <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
+            <span class="marketplace-nav__search-icon" aria-hidden="true">
+              <img src="./assets/search-icon.svg" alt="" width="13" height="13" />
+            </span>
+            <span>Search gear</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Device Details -->
+      <main class="page-main">
+        <section class="page-body">
+          <div class="page-body__inner">
+            <div class="page-intro">
+              <a href="./products.html" id="device-breadcrumb" class="eyebrow">
+                ← PROJECTORS / DEVICE DETAILS
+              </a>
+              <h1 id="device-title" class="page-intro__title">Epson Home Cinema 1080</h1>
+              <p id="device-subtitle" class="page-intro__subtitle">
+                Full HD projector · Listed by Maya Chen · Brooklyn, NY
+              </p>
+            </div>
+
+            <div class="split-grid">
+              <!-- Gallery Card -->
+              <div class="surface-card">
+                <div class="gallery-hero">
+                  <img
+                    id="device-main-img"
+                    src="./assets/product-epson-1080.png"
+                    alt="Epson Home Cinema 1080"
+                    class="gallery-hero__img"
+                  />
+                </div>
+                <div id="device-thumbs" class="gallery-thumbs"></div>
+              </div>
+
+              <!-- Pricing & Specs Card -->
+              <aside class="surface-card surface-card--sidebar">
+                <span id="device-condition" class="pill-badge">Very good condition</span>
+                <h2 class="card-heading">Rent or buy</h2>
+
+                <div class="kv-list">
+                  <div class="kv-row">
+                    <span>Daily rental</span>
+                    <strong id="device-daily">₹2,380 / day</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Purchase price</span>
+                    <strong id="device-buy">₹36,465</strong>
+                  </div>
+                </div>
+
+                <button type="button" id="request-rental-btn" class="btn-neon-full">
+                  Request rental
+                </button>
+
+                <div class="btn-row-equal">
+                  <button type="button" id="buy-now-btn" class="btn-outline-sm btn-outline-sm--full">
+                    Buy now
+                  </button>
+                  <button type="button" id="make-offer-btn" class="btn-outline-sm btn-outline-sm--full">
+                    Make an offer
+                  </button>
+                </div>
+
+                <div id="device-action-msg" class="status-banner status-banner--success" hidden></div>
+
+                <div class="section-divider"></div>
+                <p class="eyebrow">SPECIFICATIONS</p>
+                <div id="device-specs" class="kv-list"></div>
+                <p id="device-notes" class="body-muted"></p>
+
+                <div class="section-divider"></div>
+                <p class="eyebrow">OWNER</p>
+                <p id="device-owner" class="owner-name">Maya Chen · ★ 4.9 (24)</p>
+                <p id="device-location" class="body-muted">Brooklyn, NY</p>
+              </aside>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
