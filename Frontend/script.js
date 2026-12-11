@@ -590,8 +590,12 @@ function applySiteConfig(config) {
     }
   }
 
+  const isSignupOpen = Boolean(document.getElementById('signup-form') && !document.getElementById('signup-form').hidden);
   document.querySelectorAll('[data-cms]').forEach((el) => {
     const path = el.dataset.cms || '';
+    if (isSignupOpen && (path === 'loginPage.cardTitle' || path === 'loginPage.cardSubtitle')) {
+      return;
+    }
     const [section, key] = path.split('.');
     if (section && key && safeConfig[section] && typeof safeConfig[section][key] === 'string') {
       el.textContent = safeConfig[section][key];
@@ -687,10 +691,36 @@ function initLoginPage() {
   const googleOpenBtn = document.getElementById('google-open-btn');
   const googleDemoBtn = document.getElementById('google-demo-btn');
   const googleCancelBtn = document.getElementById('google-cancel-btn');
+  const signupForm = document.getElementById('signup-form');
+  const signupOpenBtn = document.getElementById('signup-open-btn');
+  const backToSignInBtn = document.getElementById('back-to-signin-btn');
+  const signupError = document.getElementById('signup-error');
+  const cardTitle = document.querySelector('.auth-card__title');
+  const cardSubtitle = document.querySelector('.auth-card__subtitle');
+  const defaultTitleText = cardTitle ? cardTitle.textContent : 'Welcome Back';
+  const defaultSubtitleText = cardSubtitle ? cardSubtitle.textContent : 'Sign in to manage your rentals.';
 
   const params = new URLSearchParams(window.location.search);
   const nextParam = params.get('next');
   let isSubmitting = false;
+
+  function showAuthMode(mode) {
+    loginForm.hidden = mode !== 'login';
+    if (forgotForm) forgotForm.hidden = mode !== 'forgot';
+    if (signupForm) signupForm.hidden = mode !== 'signup';
+    if (signupOpenBtn) signupOpenBtn.hidden = mode === 'signup';
+    if (cardTitle) {
+      cardTitle.textContent = mode === 'signup' ? 'Create Account' : defaultTitleText;
+    }
+    if (cardSubtitle) {
+      cardSubtitle.textContent =
+        mode === 'signup' ? 'Sign up to rent or list tech on rentIT.' : defaultSubtitleText;
+    }
+  }
+
+  if (params.get('mode') === 'signup' && signupForm) {
+    showAuthMode('signup');
+  }
 
   function resolvePostLoginUrl(role) {
     if (nextParam === 'admin' && isAdminRole(role)) {
@@ -758,17 +788,89 @@ function initLoginPage() {
 
   if (forgotOpenBtn && forgotForm) {
     forgotOpenBtn.addEventListener('click', () => {
-      loginForm.hidden = true;
-      forgotForm.hidden = false;
+      showAuthMode('forgot');
       if (resetEmailInput && emailInput) resetEmailInput.value = emailInput.value;
     });
   }
 
   if (backToLoginBtn && forgotForm) {
     backToLoginBtn.addEventListener('click', () => {
-      forgotForm.hidden = true;
-      loginForm.hidden = false;
+      showAuthMode('login');
       if (resetStatus) resetStatus.hidden = true;
+    });
+  }
+
+  if (signupOpenBtn && signupForm) {
+    signupOpenBtn.addEventListener('click', () => {
+      showAuthMode('signup');
+      if (signupError) signupError.hidden = true;
+    });
+  }
+
+  if (backToSignInBtn && signupForm) {
+    backToSignInBtn.addEventListener('click', () => {
+      showAuthMode('login');
+      if (signupError) signupError.hidden = true;
+    });
+  }
+
+  if (signupForm) {
+    const signupSubmitBtn = signupForm.querySelector('button[type="submit"]');
+    signupForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (isSubmitting) return;
+
+      const firstName = document.getElementById('signup-first-name')?.value.trim() || '';
+      const lastName = document.getElementById('signup-last-name')?.value.trim() || '';
+      const name = `${firstName} ${lastName}`.trim();
+      const email = document.getElementById('signup-email')?.value.trim() || '';
+      const phone = document.getElementById('signup-phone')?.value.trim() || '';
+      const address = document.getElementById('signup-address')?.value.trim() || '';
+      const password = document.getElementById('signup-password')?.value || '';
+
+      if (!firstName || !email || !phone || password.length < 8) {
+        if (signupError) {
+          signupError.textContent = 'Enter your first name, email, phone number, and a password of at least 8 characters.';
+          signupError.hidden = false;
+        }
+        return;
+      }
+
+      if (signupError) signupError.hidden = true;
+
+      if (getApiBase()) {
+        isSubmitting = true;
+        if (signupSubmitBtn) signupSubmitBtn.disabled = true;
+        try {
+          const res = await apiRequest('/api/register/', {
+            method: 'POST',
+            body: JSON.stringify({
+              first_name: firstName,
+              last_name: lastName,
+              name,
+              email,
+              phone,
+              address,
+              password,
+            }),
+          });
+          const user = res?.user || { name: res?.name || name, email: res?.email || email, role: 'user' };
+          saveSession(user.name, user.email, user.role || 'user');
+          window.location.href = resolvePostLoginUrl(user.role);
+        } catch (err) {
+          if (signupError) {
+            signupError.textContent = err.message || 'Could not create account.';
+            signupError.hidden = false;
+          }
+        } finally {
+          isSubmitting = false;
+          if (signupSubmitBtn) signupSubmitBtn.disabled = false;
+        }
+        return;
+      }
+
+      saveSession(name, email, 'user');
+      window.location.href = './index.html';
     });
   }
 

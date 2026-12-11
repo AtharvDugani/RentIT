@@ -19,12 +19,15 @@ class Device(models.Model):
 
     title = models.CharField(max_length=200)
 
+    slug = models.SlugField(max_length=200, unique=True, blank=True, null=True)
+
     description = models.TextField()
 
     # Device condition
     CONDITION_CHOICES = [
         ('NEW', 'New'),
         ('LIKE_NEW', 'Like New'),
+        ('VERY_GOOD', 'Very Good'),
         ('GOOD', 'Good'),
         ('FAIR', 'Fair'),
     ]
@@ -34,7 +37,9 @@ class Device(models.Model):
         choices=CONDITION_CHOICES
     )
 
-    condition_description = models.TextField()
+    condition_description = models.TextField(blank=True, default='')
+
+    condition_display = models.CharField(max_length=100, blank=True, default='')
 
     # Listing type
     LISTING_CHOICES = [
@@ -83,9 +88,28 @@ class Device(models.Model):
         blank=True
     )
 
-    image_url = models.URLField(max_length=500, blank=True, null=True)
+    image_url = models.CharField(max_length=500, blank=True, null=True)
+
+    gallery = models.JSONField(default=list, blank=True)
+
+    specs = models.JSONField(default=list, blank=True)
+
+    owner_rating = models.CharField(max_length=50, blank=True, default='')
+
+    owner_display = models.CharField(max_length=100, blank=True, default='')
+
+    location = models.CharField(max_length=150, blank=True, default='')
 
     status = models.CharField(max_length=20, default='ACTIVE')
 
     def __str__(self):
         return self.title
+
+
+class SiteConfiguration(models.Model):
+    key = models.CharField(max_length=50, primary_key=True, default='default')
+    config = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.key

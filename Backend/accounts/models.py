@@ -1,11 +1,60 @@
 
 from django.db import models
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from decimal import Decimal
+
+
+class CustomUserManager(BaseUserManager):
+
+    use_in_migrations = True
+
+    def create_user(self, email, password=None, **extra_fields):
+
+        if not email:
+            raise ValueError("Email address is required")
+
+        email = self.normalize_email(email)
+
+        full_name = (extra_fields.get('name') or '').strip()
+        first_name = (extra_fields.get('first_name') or '').strip()
+        last_name = (extra_fields.get('last_name') or '').strip()
+
+        if full_name and not (first_name or last_name):
+            parts = full_name.split(None, 1)
+            extra_fields['first_name'] = parts[0]
+            extra_fields['last_name'] = parts[1] if len(parts) > 1 else ''
+        elif (first_name or last_name) and not full_name:
+            extra_fields['name'] = f"{first_name} {last_name}".strip()
+
+        user = self.model(email=email, **extra_fields)
+
+        user.set_password(password)
+
+        user.save(using=self._db)
+
+        return user
+
+    def create_superuser(self, email, password=None, **extra_fields):
+
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        extra_fields.setdefault('is_active', True)
+        extra_fields.setdefault('role', 'SUPERADMIN')
+
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError("Superuser must have is_staff=True")
+
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError("Superuser must have is_superuser=True")
+
+        return self.create_user(email, password, **extra_fields)
+
 
 class User(AbstractUser):
 
     username = None
+
+    objects = CustomUserManager()
 
     user_id = models.AutoField(primary_key=True)
 
@@ -19,12 +68,12 @@ class User(AbstractUser):
 
     ROLE_CHOICES = [
         ('CUSTOMER', 'Customer'),
-        ('OWNER', 'Owner'),
         ('ADMIN', 'Admin'),
+        ('SUPERADMIN', 'Superadmin'),
     ]
 
     role = models.CharField(
-        max_length=10,
+        max_length=15,
         choices=ROLE_CHOICES,
         default='CUSTOMER'
     )
@@ -48,6 +97,7 @@ class User(AbstractUser):
     )
 
     USERNAME_FIELD = 'email'
+
     REQUIRED_FIELDS = ['name', 'phone']
 
     def __str__(self):

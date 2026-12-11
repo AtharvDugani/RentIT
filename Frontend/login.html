@@ -149,8 +149,85 @@
                 </button>
               </div>
 
+              <!-- Sign Up Form (hidden by default) -->
+              <form id="signup-form" class="auth-form" hidden novalidate>
+                <div class="form-field">
+                  <label class="form-label" for="signup-first-name">First name</label>
+                  <input
+                    id="signup-first-name"
+                    type="text"
+                    class="form-input"
+                    placeholder="First name"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="signup-last-name">Last name</label>
+                  <input
+                    id="signup-last-name"
+                    type="text"
+                    class="form-input"
+                    placeholder="Last name"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="signup-email">Email address</label>
+                  <input
+                    id="signup-email"
+                    type="email"
+                    class="form-input"
+                    placeholder="example@email.com"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="signup-phone">Phone number</label>
+                  <input
+                    id="signup-phone"
+                    type="tel"
+                    class="form-input"
+                    placeholder="9876543210"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="signup-address">City / Address (optional)</label>
+                  <input
+                    id="signup-address"
+                    type="text"
+                    class="form-input"
+                    placeholder="Mumbai, IN"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="signup-password">Password</label>
+                  <input
+                    id="signup-password"
+                    type="password"
+                    class="form-input"
+                    placeholder="Minimum 8 characters"
+                  />
+                </div>
+
+                <div id="signup-error" class="status-banner status-banner--error" hidden></div>
+
+                <button type="submit" class="auth-submit-btn">
+                  <span>Sign up</span>
+                  <img src="./assets/arrow-dark.svg" alt="" width="17" height="17" />
+                </button>
+
+                <button type="button" id="back-to-signin-btn" class="auth-link-btn">
+                  Already have an account? Sign in
+                </button>
+              </form>
+
               <div class="auth-card__footer">
                 <div class="auth-card__line"></div>
+                <button type="button" id="signup-open-btn" class="auth-link-btn">
+                  New to rentIT? Sign up
+                </button>
                 <a href="./index.html" class="auth-link-btn">Browse as a guest</a>
               </div>
             </div>
