@@ -1096,14 +1096,32 @@ function initDevicePage() {
 
   document.getElementById('request-rental-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
+    recordAccountActivity('rentals', {
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: `${formatInr(currentProduct.dailyRate)} / day`,
+      status: 'Requested',
+    });
     showMsg(`Rental request prepared for ${currentProduct.name} (${formatInr(currentProduct.dailyRate)} / day).`);
   });
   document.getElementById('buy-now-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
+    recordAccountActivity('orders', {
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: formatInr(currentProduct.buyPrice),
+      status: 'Order placed',
+    });
     showMsg(`Purchase selected for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
   });
   document.getElementById('make-offer-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
+    recordAccountActivity('wishlist', {
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: `${formatInr(currentProduct.dailyRate)} / day`,
+      status: 'Saved',
+    });
     showMsg(`Offer prompt opened for ${currentProduct.owner} on ${currentProduct.name}.`);
   });
 
@@ -1177,6 +1195,367 @@ function initDevicePage() {
   }
 }
 
+const ACCOUNT_KEY = 'rentit_account_v1';
+
+function getAccountActivity() {
+  const fallback = { rentals: [], orders: [], listings: [], wishlist: [], notifications: [] };
+  const parsed = safeJsonParse(safeStorageGet(ACCOUNT_KEY), null);
+  if (!parsed) return fallback;
+  return {
+    rentals: Array.isArray(parsed.rentals) ? parsed.rentals : [],
+    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+    listings: Array.isArray(parsed.listings) ? parsed.listings : [],
+    wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+  };
+}
+
+function recordAccountActivity(bucket, item) {
+  if (!getSession()) return;
+  const data = getAccountActivity();
+  if (!Array.isArray(data[bucket])) return;
+  data[bucket].unshift({
+    id: String(item.id || ''),
+    name: String(item.name || ''),
+    price: String(item.price || ''),
+    status: String(item.status || ''),
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  data.notifications.unshift({
+    id: String(item.id || ''),
+    name: `${item.name}: ${item.status}`,
+    price: String(item.price || ''),
+    status: 'New',
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  safeStorageSet(ACCOUNT_KEY, data);
+}
+
+// 5. Register Page
+function initRegisterPage() {
+  const form = document.getElementById('register-form');
+  if (!form) return;
+
+  const nameInput = document.getElementById('reg-name');
+  const emailInput = document.getElementById('reg-email');
+  const pwInput = document.getElementById('reg-password');
+  const confirmInput = document.getElementById('reg-confirm');
+  const toggleBtn = document.getElementById('reg-toggle-pw');
+  const errorEl = document.getElementById('register-error');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  if (toggleBtn && pwInput) {
+    toggleBtn.addEventListener('click', () => {
+      const hidden = pwInput.type === 'password';
+      pwInput.type = hidden ? 'text' : 'password';
+      toggleBtn.textContent = hidden ? 'Hide' : 'Show';
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errorEl) errorEl.hidden = true;
+
+    const name = nameInput ? nameInput.value.trim() : '';
+    const email = emailInput ? emailInput.value.trim() : '';
+    const password = pwInput ? pwInput.value : '';
+    const confirm = confirmInput ? confirmInput.value : '';
+
+    const showErr = (msg) => {
+      if (errorEl) {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+      }
+    };
+
+    if (!name || !email || !password) return showErr('Fill in name, email, and password.');
+    if (password.length < 6) return showErr('Password must be at least 6 characters.');
+    if (password !== confirm) return showErr('Passwords do not match.');
+
+    if (getApiBase()) {
+      isSubmitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, password }),
+        });
+        const user = res?.user || res || { name, email, role: 'user' };
+        saveSession(user.name || name, user.email || email, user.role || 'user');
+        window.location.href = './index.html';
+      } catch (err) {
+        showErr(err.message || 'Could not create account.');
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
+    saveSession(name, email, 'user');
+    window.location.href = './index.html';
+  });
+}
+
+// 6. List / Sell a Device Page
+function initListDevicePage() {
+  const form = document.getElementById('list-device-form');
+  if (!form) return;
+
+  const dailyInput = document.getElementById('list-daily');
+  const estDaily = document.getElementById('est-daily');
+  const estWeekly = document.getElementById('est-weekly');
+  const errEl = document.getElementById('list-device-error');
+  const successEl = document.getElementById('list-device-success');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  if (dailyInput && estDaily && estWeekly) {
+    dailyInput.addEventListener('input', () => {
+      const rate = Number(dailyInput.value);
+      const safeRate = Number.isFinite(rate) && rate > 0 ? Math.round(rate) : 0;
+      estDaily.textContent = `${formatInr(safeRate)} / day`;
+      estWeekly.textContent = formatInr(safeRate * 4);
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errEl) errEl.hidden = true;
+    if (successEl) successEl.hidden = true;
+
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+    };
+
+    const name = document.getElementById('list-name').value.trim();
+    const category = document.getElementById('list-category').value;
+    const dailyRate = Number(document.getElementById('list-daily').value);
+    const buyPrice = Number(document.getElementById('list-buy').value || 0);
+    const condition = document.getElementById('list-condition').value;
+    const location = document.getElementById('list-location').value.trim() || 'India';
+    const shortSpec = document.getElementById('list-short-spec').value.trim();
+    const image = document.getElementById('list-image').value;
+    const notes = document.getElementById('list-notes').value.trim();
+
+    if (!name) return showErr('Enter a device name.');
+    if (!Number.isFinite(dailyRate) || dailyRate < 100) {
+      return showErr('Daily rental rate must be at least ₹100.');
+    }
+    if (!Number.isFinite(buyPrice) || buyPrice < 0) {
+      return showErr('Buyout price must be ₹0 or greater.');
+    }
+
+    const session = getSession();
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') +
+      '-' +
+      Date.now().toString().slice(-4);
+
+    const product = normalizeProduct({
+      id: slug,
+      name,
+      category,
+      dailyRate,
+      buyPrice,
+      condition,
+      shortSpec: shortSpec || CATEGORY_LABELS[normalizeCategory(category)],
+      owner: session ? session.name : 'Community Member',
+      rating: '★ 5.0 (New)',
+      location,
+      image,
+      gallery: [image],
+      specs: [['Condition', condition], ['Location', location]],
+      notes: notes || 'Includes charger and basic accessories.',
+      published: true,
+    });
+
+    if (!product) return showErr('Please check your listing inputs.');
+
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      if (getApiBase()) {
+        await apiRequest('/api/products', {
+          method: 'POST',
+          body: JSON.stringify(product),
+        });
+      }
+      const catalog = getProducts(true);
+      catalog.unshift(product);
+      safeStorageSet(PRODUCTS_KEY, catalog);
+
+      recordAccountActivity('listings', {
+        id: product.id,
+        name: product.name,
+        price: `${formatInr(product.dailyRate)} / day`,
+        status: 'Live listing',
+      });
+
+      if (successEl) {
+        successEl.innerHTML = `"${escapeHtml(product.name)}" is live. <a href="./device.html?id=${encodeURIComponent(product.id)}" style="text-decoration: underline">View listing</a>`;
+        successEl.hidden = false;
+      }
+      form.reset();
+    } catch (err) {
+      showErr(err.message || 'Could not publish device.');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+// 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
+function initAccountPage() {
+  const signedInWrap = document.getElementById('account-signed-in');
+  const guestCard = document.getElementById('account-guest-card');
+  if (!signedInWrap || !guestCard) return;
+
+  const session = getSession();
+  if (!session) {
+    guestCard.hidden = false;
+    return;
+  }
+
+  signedInWrap.hidden = false;
+  const params = new URLSearchParams(window.location.search);
+  const validTabs = new Set(['rentals', 'orders', 'listings', 'wishlist', 'wallet', 'notifications']);
+  let activeTab = validTabs.has(params.get('tab')) ? params.get('tab') : 'rentals';
+
+  const TAB_TITLES = {
+    rentals: 'My rentals',
+    orders: 'My orders',
+    listings: 'My listings',
+    wishlist: 'Wishlist',
+    wallet: 'Wallet',
+    notifications: 'Notifications',
+  };
+
+  const tabBtns = document.querySelectorAll('[data-account-tab]');
+  const navLinks = document.querySelectorAll('[data-nav-tab]');
+  const panelTitle = document.getElementById('account-panel-title');
+  const panelBody = document.getElementById('account-panel-body');
+
+  function renderTab() {
+    tabBtns.forEach((b) => {
+      b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab);
+    });
+    navLinks.forEach((a) => {
+      a.classList.toggle('marketplace-nav__item--active', a.dataset.navTab === activeTab);
+    });
+    if (panelTitle) panelTitle.textContent = TAB_TITLES[activeTab] || 'My account';
+    if (!panelBody) return;
+
+    const activity = getAccountActivity();
+    if (activeTab === 'wallet') {
+      panelBody.innerHTML = `
+        <div class="account-item-row">
+          <div>
+            <div class="account-item-row__title">Available RentIT Credits</div>
+            <div class="account-item-row__meta">Signed in as ${escapeHtml(session.email)}</div>
+          </div>
+          <strong>${escapeHtml(formatInr(2500))}</strong>
+        </div>
+      `;
+      return;
+    }
+
+    const items = activity[activeTab] || [];
+    if (items.length === 0) {
+      panelBody.innerHTML = `
+        <p class="body-muted">No items in ${escapeHtml(TAB_TITLES[activeTab].toLowerCase())} yet.</p>
+        <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
+      `;
+      return;
+    }
+
+    panelBody.innerHTML = items
+      .map(
+        (item) => `
+        <div class="account-item-row">
+          <div>
+            <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+            <div class="account-item-row__meta">${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <strong>${escapeHtml(item.price)}</strong>
+            ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>` : ''}
+          </div>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.accountTab || 'rentals';
+      renderTab();
+    });
+  });
+
+  renderTab();
+}
+
+// 8. Help & Support Page
+function initHelpPage() {
+  const form = document.getElementById('support-form');
+  if (!form) return;
+
+  const errEl = document.getElementById('support-error');
+  const statusEl = document.getElementById('support-status');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (errEl) errEl.hidden = true;
+    if (statusEl) statusEl.hidden = true;
+
+    const name = document.getElementById('sup-name').value.trim();
+    const email = document.getElementById('sup-email').value.trim();
+    const topic = document.getElementById('sup-topic').value;
+    const message = document.getElementById('sup-msg').value.trim();
+
+    if (!name || !email || !message) {
+      if (errEl) {
+        errEl.textContent = 'Enter your name, email, and message.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+
+    if (getApiBase()) {
+      try {
+        await apiRequest('/api/support', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, topic, message }),
+        });
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not send message.';
+          errEl.hidden = false;
+        }
+        return;
+      }
+    }
+
+    if (statusEl) {
+      statusEl.textContent = `Message received under "${topic}". We will reply to ${email}.`;
+      statusEl.hidden = false;
+    }
+    form.reset();
+  });
+}
+
 window.RentitStore = Object.freeze({
   PRODUCTS_KEY,
   SITE_CONFIG_KEY,
@@ -1209,6 +1588,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   initHeaderSession();
   initLoginPage();
+  initRegisterPage();
   initProductsPage();
   initDevicePage();
+  initListDevicePage();
+  initAccountPage();
+  initHelpPage();
 });
