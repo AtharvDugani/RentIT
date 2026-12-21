@@ -1,0 +1,11 @@
+{
+  "name": "rentit-platform",
+  "version": "1.0.0",
+  "description": "RentIT peer-to-peer tech rental and resale marketplace",
+  "private": true,
+  "scripts": {
+    "test": "node --test Frontend/tests/frontend.test.mjs",
+    "check:js": "node --check Frontend/script.js"
+  },
+  "license": "MIT"
+}

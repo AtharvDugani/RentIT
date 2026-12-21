@@ -1,0 +1,34 @@
+name: RentIT CI
+
+on:
+  push:
+    branches: ['*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend-checks:
+    name: Frontend Syntax & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JS syntax
+        run: |
+          node --check Frontend/script.js
+          if [ -f Frontend/admin.js ]; then node --check Frontend/admin.js; fi
+      - name: Run frontend test suite
+        run: npm test
+
+  backend-syntax-checks:
+    name: Backend Python Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify Python syntax across Backend
+        run: python -m compileall -q Backend

@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const frontendDir = path.resolve(process.cwd(), 'Frontend');
+
+function createStorageMock() {
+  const store = new Map();
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, value) {
+      store.set(key, String(value));
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+    clear() {
+      store.clear();
+    },
+  };
+}
+
+function loadRentitStore() {
+  const localStorage = createStorageMock();
+  const window = {
+    location: { search: '', href: '' },
+  };
+  const document = {
+    addEventListener() {},
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    getElementById() {
+      return null;
+    },
+  };
+  const context = {
+    window,
+    document,
+    localStorage,
+    URL,
+    URLSearchParams,
+    console,
+    setTimeout,
+    clearTimeout,
+  };
+  window.window = window;
+
+  const code = fs.readFileSync(path.join(frontendDir, 'script.js'), 'utf8');
+  vm.runInNewContext(code, context, { filename: 'Frontend/script.js' });
+  return { Store: window.RentitStore, localStorage };
+}
+
+test('escapeHtml neutralizes HTML and attribute injection characters', () => {
+  const { Store } = loadRentitStore();
+  assert.equal(
+    Store.escapeHtml('<script>alert("xss")</script>`\'&'),
+    '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;&#96;&#39;&amp;'
+  );
+});
+
+test('sanitizeUrl allows safe relative and http(s) URLs while rejecting dangerous protocols', () => {
+  const { Store } = loadRentitStore();
+  assert.equal(Store.sanitizeUrl('./assets/hero-gear.png'), './assets/hero-gear.png');
+  assert.equal(
+    Store.sanitizeUrl('https://cdn.example.com/item.png'),
+    'https://cdn.example.com/item.png'
+  );
+  assert.equal(Store.sanitizeUrl('javascript:alert(1)', './fallback.png'), './fallback.png');
+  assert.equal(Store.sanitizeUrl('data:text/html,<script>', './fallback.png'), './fallback.png');
+  assert.equal(Store.sanitizeUrl('//evil.example.com/a.png', './fallback.png'), './fallback.png');
+});
+
+test('formatInr formats valid amounts in INR and clamps negative/NaN values', () => {
+  const { Store } = loadRentitStore();
+  assert.equal(Store.formatInr(2380), '₹2,380');
+  assert.equal(Store.formatInr(106165), '₹1,06,165');
+  assert.equal(Store.formatInr(-50), '₹0');
+  assert.equal(Store.formatInr('not-a-number'), '₹0');
+});
+
+test('isAdminRole grants access strictly to admin and superadmin', () => {
+  const { Store } = loadRentitStore();
+  assert.equal(Store.isAdminRole('admin'), true);
+  assert.equal(Store.isAdminRole('superadmin'), true);
+  assert.equal(Store.isAdminRole('user'), false);
+  assert.equal(Store.isAdminRole('guest'), false);
+  assert.equal(Store.isAdminRole(''), false);
+  assert.equal(Store.isAdminRole(null), false);
+});
+
+test('normalizeProduct validates pricing, categories, and image safety', () => {
+  const { Store } = loadRentitStore();
+  const valid = Store.normalizeProduct({
+    id: ' Sony FX3 !! ',
+    name: '  Sony FX3  ',
+    category: 'cameras',
+    dailyRate: 4500,
+    buyPrice: 210000,
+    image: 'javascript:alert(1)',
+    specs: [['Sensor', 'Full frame']],
+  });
+
+  assert.ok(valid);
+  assert.equal(valid.id, 'sony-fx3');
+  assert.equal(valid.name, 'Sony FX3');
+  assert.equal(valid.categoryLabel, 'CAMERAS');
+  assert.equal(valid.image, './assets/product-epson-1080.png');
+  assert.deepEqual(JSON.parse(JSON.stringify(valid.specs)), [['Sensor', 'Full frame']]);
+
+  assert.equal(Store.normalizeProduct({ id: 'bad', name: 'Bad', dailyRate: 0 }), null);
+  assert.equal(Store.normalizeProduct({ id: '', name: 'No ID', dailyRate: 500 }), null);
+});
+
+test('session helpers store and validate user roles safely', () => {
+  const { Store, localStorage } = loadRentitStore();
+  assert.equal(Store.getSession(), null);
+
+  Store.saveSession('Admin User', 'admin@rentit.in', 'admin');
+  assert.deepEqual(JSON.parse(JSON.stringify(Store.getSession())), {
+    name: 'Admin User',
+    email: 'admin@rentit.in',
+    role: 'admin',
+  });
+
+  Store.saveSession('Regular User', 'user@rentit.in', 'arbitrary-role');
+  assert.equal(Store.getSession().role, 'user');
+
+  localStorage.setItem('rentit_demo_user', '{corrupt-json');
+  assert.equal(Store.getSession(), null);
+});
+
+test('all local HTML href/src asset links resolve and public pages do not expose admin routes', () => {
+  const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith('.html'));
+  assert.ok(htmlFiles.includes('index.html'));
+
+  for (const file of htmlFiles) {
+    const content = fs.readFileSync(path.join(frontendDir, file), 'utf8');
+    const matches = content.matchAll(/(?:href|src)=["'](\.\/[^"']+)["']/g);
+    for (const match of matches) {
+      const cleanRel = match[1].replace(/[?#].*$/, '');
+      const target = path.join(frontendDir, cleanRel);
+      assert.ok(fs.existsSync(target), `${file} references missing path: ${match[1]}`);
+    }
+
+    if (file !== 'admin.html') {
+      assert.equal(
+        /admin\.html|admin\.js|admin\.css/.test(content),
+        false,
+        `Public page ${file} must not link to admin files`
+      );
+    }
+  }
+});
