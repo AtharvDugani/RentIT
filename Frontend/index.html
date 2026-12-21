@@ -24,12 +24,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="./help.html" class="site-header__link">about us</a>
-            <a href="./list-device.html" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -76,13 +70,13 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item marketplace-nav__item--active">Home</a>
           <a href="./products.html" class="marketplace-nav__item">Devices</a>
-          <a href="./account.html?tab=rentals" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./account.html?tab=orders" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
-          <a href="./account.html?tab=listings" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./account.html?tab=wishlist" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./account.html?tab=wallet" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./account.html?tab=notifications" class="marketplace-nav__item auth-only" hidden>Notifications</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
@@ -169,6 +163,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="laptops"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle0">Laptops</h3>
                     <p class="category-card__desc" data-cms="home.catDesc0">Portable setups for work and study.</p>
                   </div>
@@ -189,6 +184,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="projectors"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle1">Projectors</h3>
                     <p class="category-card__desc" data-cms="home.catDesc1">Big-screen setups for movies and presentations.</p>
                   </div>
@@ -209,6 +205,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="cameras"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle2">Cameras</h3>
                     <p class="category-card__desc" data-cms="home.catDesc2">Gear for photo and video shoots.</p>
                   </div>
@@ -229,6 +226,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="gaming-consoles"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle3">Gaming consoles</h3>
                     <p class="category-card__desc" data-cms="home.catDesc3">PS5 and gear for your next game night.</p>
                   </div>
@@ -247,19 +245,22 @@
             <div class="how-card">
               <p class="eyebrow eyebrow--compact" data-cms="home.howEyebrow">HOW IT WORKS</p>
               <div class="how-steps">
-                <div class="how-step">
+                <button type="button" class="how-step how-step--btn how-step--active" data-how-step="0">
                   <span class="how-step__num">01</span>
                   <span class="how-step__title" data-cms="home.howStep0">Choose your gear</span>
-                </div>
-                <div class="how-step">
+                </button>
+                <button type="button" class="how-step how-step--btn" data-how-step="1">
                   <span class="how-step__num">02</span>
                   <span class="how-step__title" data-cms="home.howStep1">Pick your rental dates</span>
-                </div>
-                <div class="how-step">
+                </button>
+                <button type="button" class="how-step how-step--btn" data-how-step="2">
                   <span class="how-step__num">03</span>
                   <span class="how-step__title" data-cms="home.howStep2">Use it, then return it</span>
-                </div>
+                </button>
               </div>
+              <p id="how-step-detail" class="how-step-detail">
+                Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.
+              </p>
             </div>
           </div>
         </section>
