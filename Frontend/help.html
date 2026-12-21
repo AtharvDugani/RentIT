@@ -24,12 +24,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="./help.html" class="site-header__link">about us</a>
-            <a href="./list-device.html" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -76,13 +70,13 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
           <a href="./products.html" class="marketplace-nav__item">Devices</a>
-          <a href="./account.html?tab=rentals" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./account.html?tab=orders" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
-          <a href="./account.html?tab=listings" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./account.html?tab=wishlist" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./account.html?tab=wallet" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./account.html?tab=notifications" class="marketplace-nav__item auth-only" hidden>Notifications</a>
           <a href="./help.html" class="marketplace-nav__item marketplace-nav__item--active">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
@@ -99,7 +93,7 @@
         <section class="page-body">
           <div class="page-body__inner">
             <div class="page-intro">
-              <p class="eyebrow">HELP & ABOUT RENTIT</p>
+              <p class="eyebrow">Help & about rentIT</p>
               <h1 class="page-intro__title">How rentIT works</h1>
               <p class="page-intro__subtitle">
                 Everything you need to know about renting, buying, or listing tech gear safely.
@@ -108,8 +102,18 @@
 
             <div class="split-grid">
               <div class="surface-card">
-                <h2 class="card-heading">Frequently asked questions</h2>
-                <div class="faq-list">
+                <div class="catalog-results__header" style="flex-wrap: wrap; gap: 10px">
+                  <h2 class="card-heading">Frequently asked questions</h2>
+                  <input
+                    id="faq-search"
+                    type="search"
+                    class="form-input"
+                    style="max-width: 240px"
+                    placeholder="Filter FAQs"
+                    aria-label="Filter FAQs"
+                  />
+                </div>
+                <div class="faq-list" id="faq-list">
                   <details class="faq-item" open>
                     <summary>How do daily rentals work?</summary>
                     <p>
@@ -146,7 +150,7 @@
               </div>
 
               <aside class="surface-card surface-card--sidebar">
-                <p class="eyebrow">SUPPORT</p>
+                <p class="eyebrow">Support</p>
                 <h2 class="card-heading">Contact us</h2>
                 <form id="support-form" class="auth-form" novalidate>
                   <div class="form-field">
