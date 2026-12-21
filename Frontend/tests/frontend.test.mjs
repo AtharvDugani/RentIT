@@ -137,6 +137,20 @@ test('session helpers store and validate user roles safely', () => {
   assert.equal(Store.getSession(), null);
 });
 
+test('normalizeSiteConfig preserves defaults, sanitizes images, and drops unknown keys', () => {
+  const { Store } = loadRentitStore();
+  const cfg = Store.normalizeSiteConfig({
+    maintenanceMode: true,
+    brand: { wordmark: 'rentIT Pro', extraEvilKey: 'ignored' },
+    home: { heroImage: 'javascript:alert(1)' },
+  });
+
+  assert.equal(cfg.maintenanceMode, true);
+  assert.equal(cfg.brand.wordmark, 'rentIT Pro');
+  assert.equal('extraEvilKey' in cfg.brand, false);
+  assert.equal(cfg.home.heroImage, './assets/hero-gear.png');
+});
+
 test('all local HTML href/src asset links resolve and public pages do not expose admin routes', () => {
   const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith('.html'));
   assert.ok(htmlFiles.includes('index.html'));
