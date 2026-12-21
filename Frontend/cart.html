@@ -122,6 +122,7 @@
                 <div class="form-field">
                   <label class="form-label" for="cart-start-date">Rental start date</label>
                   <input id="cart-start-date" type="date" class="form-input" />
+                  <span id="cart-return-note" class="body-muted-sm"></span>
                 </div>
 
                 <div class="form-field">
@@ -147,6 +148,11 @@
 
                 <div id="cart-promo-msg" class="body-muted-sm" hidden></div>
 
+                <label id="cart-wallet-wrap" class="admin-checkbox-row" style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer" hidden>
+                  <input id="cart-use-wallet" type="checkbox" />
+                  <span id="cart-wallet-label">Apply RentIT Wallet credits</span>
+                </label>
+
                 <div class="section-divider"></div>
 
                 <div class="kv-list">
@@ -161,6 +167,10 @@
                   <div class="kv-row">
                     <span>Promo discount</span>
                     <strong id="cart-discount">-₹0</strong>
+                  </div>
+                  <div class="kv-row" id="cart-wallet-row" hidden>
+                    <span>Wallet credits applied</span>
+                    <strong id="cart-wallet-discount">-₹0</strong>
                   </div>
                   <div class="kv-row">
                     <span>Refundable deposit</span>
