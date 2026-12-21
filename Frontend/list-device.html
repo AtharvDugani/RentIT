@@ -24,12 +24,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="./help.html" class="site-header__link">about us</a>
-            <a href="./list-device.html" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -76,13 +70,13 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
           <a href="./products.html" class="marketplace-nav__item">Devices</a>
-          <a href="./account.html?tab=rentals" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./account.html?tab=orders" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item marketplace-nav__item--active">Sell a device</a>
-          <a href="./account.html?tab=listings" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./account.html?tab=wishlist" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./account.html?tab=wallet" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./account.html?tab=notifications" class="marketplace-nav__item auth-only" hidden>Notifications</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
@@ -188,12 +182,20 @@
 
                   <div class="form-field">
                     <label class="form-label" for="list-image">Preview photo</label>
-                    <select id="list-image" class="form-input">
-                      <option value="./assets/product-macbook-air.png">Laptop photo</option>
-                      <option value="./assets/product-epson-1080.png">Projector photo</option>
-                      <option value="./assets/product-sony-a7iv.png">Camera photo</option>
-                      <option value="./assets/product-ps5.png">Gaming console photo</option>
-                    </select>
+                    <div style="display: flex; align-items: center; gap: 12px">
+                      <img
+                        id="list-img-preview"
+                        src="./assets/product-macbook-air.png"
+                        alt="Device preview"
+                        style="width: 68px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-nav)"
+                      />
+                      <select id="list-image" class="form-input">
+                        <option value="./assets/product-macbook-air.png">Laptop photo</option>
+                        <option value="./assets/product-epson-1080.png">Projector photo</option>
+                        <option value="./assets/product-sony-a7iv.png">Camera photo</option>
+                        <option value="./assets/product-ps5.png">Gaming console photo</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div class="form-field">
