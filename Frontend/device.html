@@ -24,12 +24,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="./help.html" class="site-header__link">about us</a>
-            <a href="./list-device.html" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -76,13 +70,13 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
           <a href="./products.html" class="marketplace-nav__item marketplace-nav__item--active">Devices</a>
-          <a href="./account.html?tab=rentals" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./account.html?tab=orders" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
-          <a href="./account.html?tab=listings" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./account.html?tab=wishlist" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./account.html?tab=wallet" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./account.html?tab=notifications" class="marketplace-nav__item auth-only" hidden>Notifications</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
@@ -138,29 +132,53 @@
                   </div>
                 </div>
 
-                <button type="button" id="request-rental-btn" class="btn-neon-full">
-                  Request rental
+                <div class="form-field">
+                  <label class="form-label" for="device-days-input">Rental days estimator</label>
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+                    <input
+                      id="device-days-input"
+                      type="number"
+                      min="1"
+                      max="30"
+                      value="3"
+                      class="cart-mini-input"
+                    />
+                    <strong id="device-est-total">₹7,140 total</strong>
+                  </div>
+                </div>
+
+                <button type="button" id="add-to-cart-btn" class="btn-neon-full">
+                  Add to cart
                 </button>
 
                 <div class="btn-row-equal">
+                  <button type="button" id="request-rental-btn" class="btn-outline-sm btn-outline-sm--full">
+                    Request rental
+                  </button>
                   <button type="button" id="buy-now-btn" class="btn-outline-sm btn-outline-sm--full">
                     Buy now
                   </button>
+                </div>
+
+                <div class="btn-row-equal">
                   <button type="button" id="make-offer-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Make an offer
+                    Save / Offer
+                  </button>
+                  <button type="button" id="compare-device-btn" class="btn-outline-sm btn-outline-sm--full">
+                    + Compare
                   </button>
                 </div>
 
                 <div id="device-action-msg" class="status-banner status-banner--success" hidden></div>
 
                 <div class="section-divider"></div>
-                <p class="eyebrow">SPECIFICATIONS</p>
+                <p class="eyebrow">Specifications</p>
                 <div id="device-specs" class="kv-list"></div>
                 <p id="device-notes" class="body-muted"></p>
 
                 <div class="section-divider"></div>
-                <p class="eyebrow">OWNER</p>
-                <p id="device-owner" class="owner-name">Maya Chen · ★ 4.9 (24)</p>
+                <p class="eyebrow">Owner</p>
+                <p id="device-owner" class="owner-name">Maya Chen · 4.9 (24)</p>
                 <p id="device-location" class="body-muted">Brooklyn, NY</p>
               </aside>
             </div>

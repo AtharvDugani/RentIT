@@ -24,12 +24,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="./help.html" class="site-header__link">about us</a>
-            <a href="./list-device.html" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -76,13 +70,13 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
           <a href="./products.html" class="marketplace-nav__item marketplace-nav__item--active">Devices</a>
-          <a href="./account.html?tab=rentals" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./account.html?tab=orders" class="marketplace-nav__item auth-only" hidden>My orders</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
-          <a href="./account.html?tab=listings" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./account.html?tab=wishlist" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./account.html?tab=wallet" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./account.html?tab=notifications" class="marketplace-nav__item auth-only" hidden>Notifications</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
@@ -99,7 +93,7 @@
         <section class="page-body">
           <div class="page-body__inner">
             <div class="page-intro">
-              <p class="eyebrow" data-cms="productsPage.eyebrow">MARKETPLACE / SEARCH</p>
+              <p class="eyebrow" data-cms="productsPage.eyebrow">Marketplace / Search</p>
               <h1 class="page-intro__title" data-cms="productsPage.title">Products</h1>
               <p class="page-intro__subtitle" data-cms="productsPage.subtitle">
                 Browse projectors, laptops, cameras, and gaming consoles.
@@ -140,7 +134,7 @@
 
                 <div id="filters-dropdown" class="filter-dropdown" role="dialog" aria-label="Sort and filter products" hidden>
                   <div class="filter-dropdown__section">
-                    <p class="eyebrow">SORT BY</p>
+                    <p class="eyebrow">Sort by</p>
                     <div class="filter-chip-group" id="sort-options">
                       <button type="button" class="filter-option-btn filter-option-btn--active" data-sort="featured">Featured</button>
                       <button type="button" class="filter-option-btn" data-sort="price-asc">Price: Low to High</button>
@@ -152,7 +146,7 @@
                   <div class="filter-dropdown__divider"></div>
 
                   <div class="filter-dropdown__section">
-                    <p class="eyebrow">DAILY RENTAL PRICE</p>
+                    <p class="eyebrow">Daily rental price</p>
                     <div class="filter-chip-group" id="price-filters">
                       <button type="button" class="filter-option-btn filter-option-btn--active" data-price="all">Any price</button>
                       <button type="button" class="filter-option-btn" data-price="1000-2500">₹1,000 – ₹2,500</button>
@@ -173,7 +167,7 @@
             <div class="catalog-workspace">
               <aside class="filter-panel" aria-label="Device categories">
                 <h2 class="filter-panel__heading">Categories</h2>
-                <p class="eyebrow">BROWSE BY CATEGORY</p>
+                <p class="eyebrow">Browse by category</p>
                 <div class="filter-panel__list" id="category-filters">
                   <button type="button" class="filter-cat-btn filter-cat-btn--active" data-cat="all">
                     All devices
