@@ -538,3 +538,176 @@ class DeviceImageUploadAPIView(APIView):
                 )
 
             ext = ALLOWED_IMAGE_FORMATS[fmt]
+            filename = f"{uuid.uuid4().hex}.{ext}"
+            dest = upload_dir / filename
+            f.seek(0)
+            with dest.open('wb+') as out:
+                for chunk in f.chunks():
+                    out.write(chunk)
+            saved_urls.append(f"{settings.MEDIA_URL}devices/{filename}")
+
+        return Response({'urls': saved_urls}, status=status.HTTP_201_CREATED)
+
+
+class CompareDevicesAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        raw_ids = (request.query_params.get('ids') or '').strip()
+        ids = [x.strip() for x in raw_ids.split(',') if x.strip()][:3]
+        if not ids:
+            return Response({'category': None, 'schema': [], 'devices': []})
+
+        devices = []
+        for ref in ids:
+            dev = _resolve_device_by_ref(ref)
+            if dev.status != 'ACTIVE':
+                return Response(
+                    {'message': f'"{dev.title}" is not currently available for comparison.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            devices.append(dev)
+
+        categories = {d.category.category_name.strip().lower().replace(' ', '-') for d in devices}
+        if len(categories) > 1:
+            return Response(
+                {
+                    'message': 'Products can only be compared within the same category (e.g., Laptops with Laptops).'
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cat_slug = next(iter(categories))
+        schema = [{'key': k, 'label': lbl} for k, lbl in CATEGORY_COMPARE_SCHEMA.get(cat_slug, [])]
+        return Response({
+            'category': cat_slug,
+            'categoryLabel': devices[0].category.category_name.upper(),
+            'schema': schema,
+            'devices': [_product_to_frontend_dict(d) for d in devices],
+        })
+
+
+class PricingEstimateAPIView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        data = request.data or {}
+        try:
+            market_val = float(data.get('marketValue') or data.get('originalPrice') or data.get('buyPrice') or 40000)
+            age_months = int(data.get('ageMonths') or 6)
+            days = int(data.get('days') or DEFAULT_MIN_DAYS)
+        except (TypeError, ValueError):
+            return Response({'message': 'Invalid pricing parameters.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if days < DEFAULT_MIN_DAYS or days > DEFAULT_MAX_DAYS:
+            return Response(
+                {'message': f'Rental duration must be between {DEFAULT_MIN_DAYS} days and {DEFAULT_MAX_DAYS} days (6 months).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cat_slug = (data.get('category') or 'laptops').strip().lower()
+        cond = (data.get('condition') or 'Very good condition').strip()
+        proposed = data.get('proposedDailyRate')
+        proposed_val = float(proposed) if proposed not in (None, '') else None
+
+        rec = calculate_recommended_pricing(
+            market_value=market_val,
+            category_slug=cat_slug,
+            condition=cond,
+            age_months=age_months,
+            proposed_daily_rate=proposed_val,
+        )
+        quote = calculate_rental_quote(
+            {
+                'dailyRate': proposed_val or rec['recommended_daily'],
+                'buyPrice': market_val,
+                'category': cat_slug,
+                'condition': cond,
+                'ageMonths': age_months,
+                'securityDeposit': rec['security_deposit'],
+            },
+            days=days,
+            handoff=(data.get('handoff') or 'pickup'),
+        )
+        return Response({'pricing': rec, 'quote': quote})
+
+
+class BundleListAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        try:
+            days = max(DEFAULT_MIN_DAYS, min(DEFAULT_MAX_DAYS, int(request.query_params.get('days') or DEFAULT_MIN_DAYS)))
+        except (TypeError, ValueError):
+            days = DEFAULT_MIN_DAYS
+
+        bundles = Bundle.objects.select_related('category', 'primary_device').prefetch_related('devices').filter(is_active=True)
+        payload = []
+        for b in bundles:
+            dev_list = [_product_to_frontend_dict(d) for d in b.devices.all() if d.status == 'ACTIVE']
+            if not dev_list:
+                continue
+            individual_rental_total = sum(calculate_rental_quote(d, days)['rental_charge'] for d in dev_list)
+            accessories = b.accessories if isinstance(b.accessories, list) else []
+            acc_total = sum(round(float(acc.get('dailyRate', 0)) * days * 0.75) for acc in accessories)
+            raw_total = individual_rental_total + acc_total
+            discount_amount = round(raw_total * (b.discount_percent / 100.0))
+            final_total = max(0, raw_total - discount_amount)
+            deposit_total = sum(d['securityDeposit'] for d in dev_list)
+            payload.append({
+                'id': b.slug,
+                'title': b.title,
+                'intendedUse': b.intended_use,
+                'description': b.description,
+                'category': b.category.category_name.strip().lower().replace(' ', '-'),
+                'categoryLabel': b.category.category_name.upper(),
+                'discountPercent': b.discount_percent,
+                'days': days,
+                'devices': dev_list,
+                'accessories': accessories,
+                'individualTotal': raw_total,
+                'discountAmount': discount_amount,
+                'bundleTotal': final_total,
+                'securityDeposit': deposit_total,
+            })
+        return Response(payload)
+
+
+class SiteConfigAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        entry = SiteConfiguration.objects.filter(key='default').first()
+        return Response(_merge_site_config(entry.config if entry else {}))
+
+    def put(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not is_admin_user(request.user):
+            return Response({'message': 'Admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        merged = _merge_site_config(request.data)
+        SiteConfiguration.objects.update_or_create(key='default', defaults={'config': merged})
+        return Response(merged)
+
+
+class AdminResetAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not is_superadmin_user(request.user):
+            return Response({'message': 'Superadmin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        default_slugs = {item['slug'] for item in SEED_DEVICES}
+        for dev in Device.objects.exclude(slug__in=default_slugs):
+            _delete_device_safely(dev)
+
+        seed_default_catalog()
+        SiteConfiguration.objects.update_or_create(
+            key='default',
+            defaults={'config': DEFAULT_SITE_CONFIG},
+        )
+        return Response({'message': 'Storefront restored to defaults.'})
