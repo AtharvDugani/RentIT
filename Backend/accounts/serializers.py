@@ -6,7 +6,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     name = serializers.CharField(max_length=100, required=False, allow_blank=True)
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    password = serializers.CharField(write_only=True, min_length=8)
+    phone = serializers.CharField(max_length=15, required=False, allow_blank=True, default='')
+    address = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
+    password = serializers.CharField(write_only=True, min_length=6)
 
     class Meta:
         model = User
@@ -40,6 +42,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         attrs['first_name'] = first_name
         attrs['last_name'] = last_name
         attrs['name'] = full_name
+        attrs['phone'] = (attrs.get('phone') or '').strip()
+        attrs['address'] = (attrs.get('address') or '').strip()
         return attrs
 
     def create(self, validated_data):
@@ -49,6 +53,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             name=validated_data['name'],
             first_name=validated_data['first_name'],
             last_name=validated_data['last_name'],
-            phone=validated_data['phone'],
+            phone=validated_data.get('phone', ''),
             address=validated_data.get('address', ''),
         )

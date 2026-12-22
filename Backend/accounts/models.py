@@ -102,3 +102,40 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class WishlistItem(models.Model):
+    wishlist_id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='wishlist_items')
+    device = models.ForeignKey('devices.Device', on_delete=models.CASCADE, related_name='wishlisted_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'device')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.email} - {self.device.title}"
+
+
+class Notification(models.Model):
+    notification_id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
+    device = models.ForeignKey(
+        'devices.Device',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notifications',
+    )
+    title = models.CharField(max_length=255)
+    price_text = models.CharField(max_length=80, blank=True, default='')
+    status = models.CharField(max_length=40, default='New')
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.email}: {self.title}"
