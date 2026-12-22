@@ -538,3 +538,273 @@ class CheckoutInitiateAPIView(APIView):
                 'slug': item['device'].slug,
                 'name': item['device'].title,
                 'mode': 'buy' if item['order_type'] == 'SALE' else 'rent',
+                'days': item['days'],
+                'endDate': item['end_date'].isoformat() if item['end_date'] else None,
+                'rental_charge': float(item['rental_charge']),
+                'deposit': float(item['deposit']),
+            }
+            for item in summary['prepared']
+        ]
+
+        gateway_order_id = f"chk_{uuid.uuid4().hex[:14]}"
+        session = CheckoutSession.objects.create(
+            user=request.user,
+            gateway_order_id=gateway_order_id,
+            payment_method='WALLET' if payable == 0 else method,
+            status='PENDING',
+            handoff=summary['handoff'],
+            promo_code=summary['promo_code'],
+            subtotal=summary['subtotal'],
+            delivery_fee=summary['delivery_fee'],
+            promo_discount=summary['promo_discount'],
+            deposit_total=summary['deposit_total'],
+            wallet_used=wallet_used,
+            payable_amount=payable,
+            items_snapshot=snapshot,
+        )
+
+        return Response(
+            {
+                'gateway_order_id': gateway_order_id,
+                'amount_paise': int(payable * 100),
+                'currency': 'INR',
+                'provider': 'razorpay' if settings.RAZORPAY_KEY_ID else 'rentit_verified_gateway',
+                'key_id': settings.RAZORPAY_KEY_ID or None,
+                'estimated_delivery_date': summary['est_delivery'].isoformat(),
+                'breakdown': {
+                    'subtotal': float(summary['subtotal']),
+                    'delivery_fee': float(summary['delivery_fee']),
+                    'promo_discount': float(summary['promo_discount']),
+                    'deposit': float(summary['deposit_total']),
+                    'wallet_used': float(wallet_used),
+                    'payable_amount': float(payable),
+                },
+                'items': snapshot,
+                'session_id': session.session_id,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+def _finalize_checkout_payment(gateway_order_id, payment_id, signature, user, method='UPI', label=''):
+    import hmac
+
+    with transaction.atomic():
+        cs = CheckoutSession.objects.select_for_update().filter(gateway_order_id=gateway_order_id).first()
+        if not cs:
+            return None, ('Checkout payment session not found.', status.HTTP_404_NOT_FOUND)
+        if cs.user_id != user.user_id:
+            return None, ('You are not authorized for this checkout session.', status.HTTP_403_FORBIDDEN)
+
+        if cs.status == 'SUCCESS':
+            return {
+                'message': f"Payment already verified. Orders #{', #'.join(str(x) for x in cs.created_order_ids)}.",
+                'order_ids': cs.created_order_ids,
+                'gateway_order_id': cs.gateway_order_id,
+                'gateway_payment_id': cs.gateway_payment_id,
+                'payment_method': cs.payment_method,
+                'wallet_balance': float(user.wallet_balance),
+            }, None
+
+        if cs.status == 'FAILED':
+            return None, ('This payment attempt already failed. Please initiate a fresh checkout.', status.HTTP_400_BAD_REQUEST)
+
+        expected = _sign_payment(cs.gateway_order_id, payment_id)
+        if not signature or not hmac.compare_digest(expected, str(signature)):
+            cs.status = 'FAILED'
+            cs.gateway_payment_id = payment_id or ''
+            cs.failure_reason = 'Gateway signature verification failed.'
+            cs.save(update_fields=['status', 'gateway_payment_id', 'failure_reason'])
+            return None, ('Payment signature verification failed.', status.HTTP_400_BAD_REQUEST)
+
+        UserModel = get_user_model()
+        locked_user = UserModel.objects.select_for_update().get(pk=user.pk)
+
+        reconstructed_payload = {
+            'items': [
+                {'id': it.get('slug') or it.get('device_id'), 'mode': it.get('mode'), 'endDate': it.get('endDate'), 'days': it.get('days')}
+                for it in (cs.items_snapshot or [])
+            ],
+            'handoff': cs.handoff,
+            'promoCode': cs.promo_code,
+            'useWallet': cs.wallet_used > 0,
+        }
+        summary, prep_err = _prepare_cart_items(reconstructed_payload)
+        if prep_err:
+            cs.status = 'FAILED'
+            cs.failure_reason = prep_err[:255]
+            cs.save(update_fields=['status', 'failure_reason'])
+            return None, (prep_err, status.HTTP_400_BAD_REQUEST)
+
+        res, exec_err = _execute_prepared_checkout(
+            locked_user,
+            summary,
+            payment_method=method,
+            gateway_order_id=cs.gateway_order_id,
+            gateway_payment_id=payment_id,
+        )
+        if exec_err:
+            cs.status = 'FAILED'
+            cs.failure_reason = exec_err[0][:255]
+            cs.save(update_fields=['status', 'failure_reason'])
+            return None, exec_err
+
+        cs.status = 'SUCCESS'
+        cs.payment_method = method
+        cs.payment_label = label[:120]
+        cs.gateway_payment_id = payment_id
+        cs.gateway_signature = signature
+        cs.created_order_ids = res['created_orders']
+        cs.verified_at = timezone.now()
+        cs.save(
+            update_fields=[
+                'status',
+                'payment_method',
+                'payment_label',
+                'gateway_payment_id',
+                'gateway_signature',
+                'created_order_ids',
+                'verified_at',
+            ]
+        )
+
+        return {
+            'message': f"Payment verified! Booking #{', #'.join(str(x) for x in res['created_orders'])} submitted.",
+            'order_ids': res['created_orders'],
+            'gateway_order_id': cs.gateway_order_id,
+            'gateway_payment_id': payment_id,
+            'payment_method': method,
+            'payment_label': label,
+            'estimated_delivery_date': summary['est_delivery'].isoformat(),
+            'subtotal': float(summary['subtotal']),
+            'delivery_fee': float(summary['delivery_fee']),
+            'promo_discount': float(summary['promo_discount']),
+            'wallet_used': float(res['wallet_used']),
+            'deposit': float(summary['deposit_total']),
+            'total_paid': float(res['remaining_payable']),
+            'wallet_balance': float(locked_user.wallet_balance),
+        }, None
+
+
+class CheckoutConfirmAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        gateway_order_id = (request.data.get('gateway_order_id') or '').strip()
+        outcome = (request.data.get('outcome') or 'SUCCESS').strip().upper()
+        method = (request.data.get('payment_method') or 'UPI').strip().upper()
+        label = (request.data.get('payment_label') or '').strip()
+
+        if method not in ('UPI', 'NETBANKING', 'CARD_TOKENIZED', 'WALLET'):
+            return Response({'message': 'Select a valid payment method.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not gateway_order_id:
+            return Response({'message': 'gateway_order_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        cs = CheckoutSession.objects.filter(gateway_order_id=gateway_order_id, user=request.user).first()
+        if not cs:
+            return Response({'message': 'Checkout session not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if outcome == 'FAILED':
+            with transaction.atomic():
+                locked = CheckoutSession.objects.select_for_update().get(pk=cs.pk)
+                if locked.status == 'PENDING':
+                    locked.status = 'FAILED'
+                    locked.payment_method = method
+                    locked.failure_reason = 'Payment declined by user/bank during checkout.'
+                    locked.save(update_fields=['status', 'payment_method', 'failure_reason'])
+            return Response(
+                {'message': 'Payment declined. No orders were placed and wallet balance was not charged.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if settings.RAZORPAY_KEY_ID and cs.payable_amount > 0:
+            return Response(
+                {'message': 'Live gateway mode requires Razorpay signature verification via /api/checkout/verify.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if cs.payable_amount == 0:
+            method = 'WALLET'
+            label = 'RentIT Wallet Credits'
+
+        payment_id = f"pay_{uuid.uuid4().hex[:14]}"
+        signature = _sign_payment(gateway_order_id, payment_id)
+        data, err = _finalize_checkout_payment(gateway_order_id, payment_id, signature, request.user, method=method, label=label)
+        if err:
+            return Response({'message': err[0]}, status=err[1])
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
+class CheckoutVerifyAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        gateway_order_id = (request.data.get('gateway_order_id') or request.data.get('razorpay_order_id') or '').strip()
+        payment_id = (request.data.get('gateway_payment_id') or request.data.get('razorpay_payment_id') or '').strip()
+        signature = (request.data.get('gateway_signature') or request.data.get('razorpay_signature') or '').strip()
+        method = (request.data.get('payment_method') or 'UPI').strip().upper()
+        label = (request.data.get('payment_label') or '').strip()
+
+        if not gateway_order_id or not payment_id or not signature:
+            return Response({'message': 'Missing payment verification credentials.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        data, err = _finalize_checkout_payment(gateway_order_id, payment_id, signature, request.user, method=method, label=label)
+        if err:
+            return Response({'message': err[0]}, status=err[1])
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
+class OrderActionAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, order_id, action):
+        action = action.strip().lower()
+        with transaction.atomic():
+            order = get_object_or_404(
+                Order.objects.select_for_update().select_related('device', 'customer', 'device__owner'),
+                pk=order_id,
+            )
+
+            if action == 'approve':
+                if not _can_manage_order_as_owner(request.user, order):
+                    return Response({'message': 'Only the device owner or admin can approve bookings.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status != 'PENDING':
+                    return Response({'message': f'Cannot approve order in status {order.get_status_display()}.'}, status=status.HTTP_400_BAD_REQUEST)
+                order.status = 'APPROVED'
+                order.save(update_fields=['status'])
+                # Decline any competing pending requests for the same single device
+                competing = Order.objects.select_for_update().filter(
+                    device=order.device,
+                    status='PENDING',
+                ).exclude(pk=order.pk)
+                UserModel = get_user_model()
+                for comp in competing:
+                    comp.status = 'REJECTED'
+                    comp.save(update_fields=['status'])
+                    if comp.wallet_used > 0:
+                        c_user = UserModel.objects.select_for_update().get(pk=comp.customer_id)
+                        c_user.wallet_balance = (c_user.wallet_balance + comp.wallet_used).quantize(Decimal('0.01'))
+                        c_user.save(update_fields=['wallet_balance'])
+                        _record_wallet_tx(c_user, comp, 'REVERSAL', comp.wallet_used, 'WALLET', f'Refund for declined competing Order #{comp.order_id}')
+                    Notification.objects.create(
+                        user=comp.customer,
+                        device=order.device,
+                        title=f"{order.device.title}: Reserved by another renter",
+                        price_text=f"Order #{comp.order_id}",
+                        status='Declined',
+                    )
+                Notification.objects.create(
+                    user=order.customer,
+                    device=order.device,
+                    title=f"{order.device.title}: Owner approved your request",
+                    price_text=f"Order #{order.order_id}",
+                    status='Approved',
+                )
+
+            elif action == 'cancel':
+                if order.customer_id != request.user.user_id and not is_admin_user(request.user):
+                    return Response({'message': 'Only the customer can cancel this booking.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('PENDING', 'APPROVED'):
+                    return Response({'message': f'Cannot cancel order in status {order.get_status_display()}.'}, status=status.HTTP_400_BAD_REQUEST)
+                order.status = 'CANCELLED'
+                order.save(update_fields=['status'])
