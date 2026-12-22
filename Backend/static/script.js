@@ -778,3 +778,263 @@ function isAdminRole(role) {
 
 function formatInr(amount) {
   const num = Number(amount);
+  const safeNum = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+  return `₹${safeNum.toLocaleString('en-IN')}`;
+}
+
+function normalizeCategory(cat) {
+  const key = String(cat ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+  return Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, key) ? key : 'laptops';
+}
+
+function normalizeProduct(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name ?? '').trim();
+  const id = String(raw.id ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!name || !id) return null;
+
+  const category = normalizeCategory(raw.category);
+  const dailyRate = Math.round(Number(raw.dailyRate));
+  const buyPrice = Math.round(Number(raw.buyPrice));
+  const originalPrice = Math.round(Number(raw.originalPrice || raw.buyPrice || 0));
+  if (!Number.isFinite(dailyRate) || dailyRate < 1) return null;
+
+  const image = sanitizeUrl(raw.image, './assets/product-epson-1080.png');
+  const galleryRaw = Array.isArray(raw.gallery) ? raw.gallery : [image];
+  const gallery = galleryRaw.map((src) => sanitizeUrl(src, '')).filter(Boolean);
+  if (gallery.length === 0) gallery.push(image);
+
+  const specsRaw = Array.isArray(raw.specs) ? raw.specs : [];
+  const specs = specsRaw
+    .filter((pair) => Array.isArray(pair) && pair.length >= 2)
+    .map(([k, v]) => [String(k).trim(), String(v).trim()])
+    .filter(([k, v]) => k && v);
+
+  const specDetails = {};
+  if (raw.specDetails && typeof raw.specDetails === 'object' && !Array.isArray(raw.specDetails)) {
+    for (const [k, v] of Object.entries(raw.specDetails)) {
+      if (String(k).trim() && String(v).trim()) {
+        specDetails[String(k).trim()] = String(v).trim();
+      }
+    }
+  } else {
+    specs.forEach(([k, v]) => {
+      specDetails[k.toLowerCase().replace(/\s+/g, '_')] = v;
+    });
+  }
+
+  const ageMonths = Math.max(0, Math.round(Number(raw.ageMonths ?? 6) || 0));
+  const condition = String(raw.condition ?? 'Very good condition').trim() || 'Very good condition';
+  const rec = calculateRecommendedPricing({
+    marketValue: originalPrice || buyPrice || dailyRate * 120,
+    category,
+    condition,
+    ageMonths,
+  });
+
+  return {
+    id,
+    device_id: raw.device_id || null,
+    name,
+    category,
+    categoryLabel: CATEGORY_LABELS[category],
+    dailyRate,
+    rate15Day: Number(raw.rate15Day) > 0 ? Math.round(Number(raw.rate15Day)) : rec.recommended15Day,
+    monthlyRate: Number(raw.monthlyRate) > 0 ? Math.round(Number(raw.monthlyRate)) : rec.recommendedMonthly,
+    originalPrice: Number.isFinite(originalPrice) && originalPrice >= 0 ? originalPrice : 0,
+    buyPrice: Number.isFinite(buyPrice) && buyPrice >= 0 ? buyPrice : 0,
+    securityDeposit:
+      Number(raw.securityDeposit) > 0 ? Math.round(Number(raw.securityDeposit)) : rec.securityDeposit,
+    ageMonths,
+    condition,
+    shortSpec: String(raw.shortSpec ?? '').trim() || CATEGORY_LABELS[category],
+    owner: String(raw.owner ?? 'RentIT Verified').trim() || 'RentIT Verified',
+    rating: String(raw.rating ?? '5.0 (1)').trim() || '5.0 (1)',
+    location: String(raw.location ?? 'India').trim() || 'India',
+    image,
+    gallery,
+    specs,
+    specDetails,
+    notes: String(raw.notes ?? '').trim(),
+    published: raw.published !== false,
+  };
+}
+
+function copyAllowlistedSection(defaults, incoming, imageKeys = new Set()) {
+  const result = {};
+  const source = incoming && typeof incoming === 'object' ? incoming : {};
+  for (const key of Object.keys(defaults)) {
+    const defVal = defaults[key];
+    const nextVal = source[key];
+    if (imageKeys.has(key)) {
+      result[key] = sanitizeUrl(nextVal, defVal);
+    } else if (typeof defVal === 'string') {
+      result[key] = typeof nextVal === 'string' && nextVal.trim() ? nextVal.trim() : defVal;
+    } else {
+      result[key] = defVal;
+    }
+  }
+  return result;
+}
+
+function normalizeSiteConfig(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const homeImgKeys = new Set(['heroImage', 'catImg0', 'catImg1', 'catImg2', 'catImg3']);
+  return {
+    maintenanceMode: source.maintenanceMode === true,
+    maintenanceMessage:
+      typeof source.maintenanceMessage === 'string' && source.maintenanceMessage.trim()
+        ? source.maintenanceMessage.trim()
+        : DEFAULT_SITE_CONFIG.maintenanceMessage,
+    brand: copyAllowlistedSection(DEFAULT_SITE_CONFIG.brand, source.brand),
+    home: copyAllowlistedSection(DEFAULT_SITE_CONFIG.home, source.home, homeImgKeys),
+    productsPage: copyAllowlistedSection(DEFAULT_SITE_CONFIG.productsPage, source.productsPage),
+    loginPage: copyAllowlistedSection(DEFAULT_SITE_CONFIG.loginPage, source.loginPage),
+  };
+}
+
+function getApiBase() {
+  const configured = String(window.RENTIT_CONFIG?.apiBase ?? '').replace(/\/+$/, '');
+  if (configured) return configured;
+  if (
+    typeof window !== 'undefined' &&
+    window.location &&
+    window.location.port === '8000' &&
+    String(window.location.protocol || '').startsWith('http')
+  ) {
+    return window.location.origin;
+  }
+  return '';
+}
+
+function getCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) return '';
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return '';
+}
+
+async function apiRequest(path, options = {}) {
+  const base = getApiBase();
+  if (!base) return null;
+  const method = String(options.method || 'GET').toUpperCase();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(options.headers || {}),
+  };
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrfToken = getCookie('csrftoken');
+    if (csrfToken && !headers['X-CSRFToken']) {
+      headers['X-CSRFToken'] = csrfToken;
+    }
+  }
+  const response = await fetch(`${base}${path}`, {
+    credentials: 'include',
+    ...options,
+    headers,
+  });
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const err = new Error(payload?.message || payload?.detail || `Request failed (${response.status})`);
+    err.status = response.status;
+    err.payload = payload;
+    throw err;
+  }
+  return payload;
+}
+
+function getProducts(includeHidden = false) {
+  const stored = safeJsonParse(safeStorageGet(PRODUCTS_KEY), null);
+  const rawList = Array.isArray(stored) ? stored : DEFAULT_PRODUCTS;
+  const normalized = rawList.map(normalizeProduct).filter(Boolean);
+  const list = normalized.length > 0 ? normalized : DEFAULT_PRODUCTS.map((p) => ({ ...p }));
+  return includeHidden ? list : list.filter((p) => p.published !== false);
+}
+
+async function syncProductsFromBackend() {
+  if (!getApiBase()) return getProducts(false);
+  try {
+    const data = await apiRequest('/api/products', { method: 'GET' });
+    if (Array.isArray(data)) {
+      const normalized = data.map(normalizeProduct).filter(Boolean);
+      safeStorageSet(PRODUCTS_KEY, normalized);
+      return normalized.filter((p) => p.published !== false);
+    }
+  } catch {
+    // Keep cached fallback if backend is unreachable
+  }
+  return getProducts(false);
+}
+
+function getSiteConfig() {
+  const stored = safeJsonParse(safeStorageGet(SITE_CONFIG_KEY), null);
+  return normalizeSiteConfig(stored);
+}
+
+async function syncSiteConfigFromBackend() {
+  if (!getApiBase()) return getSiteConfig();
+  try {
+    const data = await apiRequest('/api/site-config', { method: 'GET' });
+    if (data && typeof data === 'object') {
+      const normalized = normalizeSiteConfig(data);
+      safeStorageSet(SITE_CONFIG_KEY, normalized);
+      return normalized;
+    }
+  } catch {
+    // Keep cached fallback
+  }
+  return getSiteConfig();
+}
+
+function getSession() {
+  const parsed = safeJsonParse(safeStorageGet(SESSION_KEY), null);
+  if (!parsed || typeof parsed.email !== 'string' || !parsed.email.trim()) return null;
+  const role = parsed.role === 'superadmin' || parsed.role === 'admin' ? parsed.role : 'user';
+  return {
+    name: String(parsed.name || 'User').trim(),
+    email: parsed.email.trim(),
+    role,
+  };
+}
+
+function saveSession(name, email, role = 'user', walletBalance = null) {
+  const safeRole = role === 'superadmin' || role === 'admin' ? role : 'user';
+  safeStorageSet(SESSION_KEY, {
+    name: String(name || 'User').trim(),
+    email: String(email || '').trim(),
+    role: safeRole,
+  });
+  if (walletBalance !== null && walletBalance !== undefined) {
+    safeStorageSet(WALLET_KEY, { balance: Number(walletBalance) || 0 });
+  }
+}
+
+function clearSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+function applySiteConfig(config) {
+  const safeConfig = normalizeSiteConfig(config);
+  const shell = document.querySelector('.page-shell');
+  if (shell) {
+    let notice = document.getElementById('site-maintenance-notice');
