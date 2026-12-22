@@ -7,7 +7,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import User
+from devices.models import Device
+from orders.models import Order
+from .models import Notification, User, WishlistItem
 from .serializers import UserRegistrationSerializer
 
 
@@ -34,9 +36,22 @@ def serialize_user_payload(user):
         'user_id': user.user_id,
         'id': user.user_id,
         'name': user.name,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
         'email': user.email,
+        'phone': user.phone,
+        'address': user.address or '',
         'role': frontend_role(user),
+        'wallet_balance': float(user.wallet_balance),
     }
+
+
+def _fmt_inr(amount):
+    try:
+        val = int(round(float(amount or 0)))
+    except (TypeError, ValueError):
+        val = 0
+    return f"₹{val:,}"
 
 
 class UserRegistrationAPIView(APIView):
@@ -182,6 +197,112 @@ class AdminUserRoleAPIView(APIView):
         return Response(serialize_user_payload(target))
 
 
+class AccountActivityAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        user = request.user
+        orders = Order.objects.filter(customer=user).select_related('device').order_by('-order_id')
+
+        rentals = []
+        purchases = []
+        for o in orders:
+            dev_ref = o.device.slug or str(o.device.device_id)
+            date_text = o.start_date.strftime('%d/%m/%Y') if o.start_date else f'Order #{o.order_id}'
+            entry = {
+                'id': dev_ref,
+                'order_id': o.order_id,
+                'name': o.device.title,
+                'price': f"{_fmt_inr(o.agreed_price)} / day" if o.order_type == 'RENTAL' else _fmt_inr(o.agreed_price),
+                'status': o.get_status_display(),
+                'date': date_text,
+            }
+            if o.order_type == 'RENTAL':
+                rentals.append(entry)
+            else:
+                purchases.append(entry)
+
+        listings = [
+            {
+                'id': d.slug or str(d.device_id),
+                'name': d.title,
+                'price': f"{_fmt_inr(d.rental_price)} / day",
+                'status': 'Live listing' if d.status == 'ACTIVE' else 'Hidden',
+                'date': d.location or 'India',
+            }
+            for d in Device.objects.filter(owner=user).order_by('-device_id')
+        ]
+
+        wishlist = [
+            {
+                'id': w.device.slug or str(w.device.device_id),
+                'name': w.device.title,
+                'price': f"{_fmt_inr(w.device.rental_price)} / day",
+                'status': 'Saved',
+                'date': w.created_at.strftime('%d/%m/%Y'),
+            }
+            for w in WishlistItem.objects.filter(user=user).select_related('device')
+        ]
+
+        notifications = [
+            {
+                'id': (n.device.slug or str(n.device.device_id)) if n.device else '',
+                'name': n.title,
+                'price': n.price_text,
+                'status': n.status,
+                'date': n.created_at.strftime('%d/%m/%Y'),
+            }
+            for n in Notification.objects.filter(user=user)[:50]
+        ]
+
+        return Response({
+            'wallet_balance': float(user.wallet_balance),
+            'rentals': rentals,
+            'orders': purchases,
+            'listings': listings,
+            'wishlist': wishlist,
+            'notifications': notifications,
+        })
+
+
+class WishlistAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        ref = str(request.data.get('device') or '').strip()
+        if not ref:
+            return Response({'message': 'Device is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        device = Device.objects.filter(slug=ref).first()
+        if not device and ref.isdigit():
+            device = Device.objects.filter(pk=int(ref)).first()
+        if not device:
+            return Response({'message': 'Device not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        item, created = WishlistItem.objects.get_or_create(user=request.user, device=device)
+        if created:
+            Notification.objects.create(
+                user=request.user,
+                device=device,
+                title=f"{device.title}: Saved",
+                price_text=f"{_fmt_inr(device.rental_price)} / day",
+                status='Saved',
+            )
+        return Response(
+            {
+                'id': device.slug or str(device.device_id),
+                'name': device.title,
+                'saved': True,
+                'created': created,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
 class DemoLoginAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -190,6 +311,8 @@ class DemoLoginAPIView(APIView):
             email='demo.user@rentit.in',
             defaults={
                 'name': 'Demo User',
+                'first_name': 'Demo',
+                'last_name': 'User',
                 'phone': '9000000000',
                 'address': 'Brooklyn, NY',
             },

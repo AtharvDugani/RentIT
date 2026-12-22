@@ -1,6 +1,4 @@
-// Storefront runtime, security helpers & backend adapter for RentIT (HTML/CSS/JS)
-// Backend handoff: set `apiBase` to your backend origin (e.g. 'http://localhost:5000' or '/api').
-// Leave '' for local static preview using localStorage.
+// Storefront runtime, security helpers & Django backend adapter for RentIT
 window.RENTIT_CONFIG = Object.freeze({
   apiBase: window.location.origin,
 });
@@ -8,6 +6,8 @@ window.RENTIT_CONFIG = Object.freeze({
 const SESSION_KEY = 'rentit_demo_user';
 const PRODUCTS_KEY = 'rentit_catalog_v1';
 const SITE_CONFIG_KEY = 'rentit_site_config_v1';
+const CART_KEY = 'rentit_cart_v1';
+const COMPARE_KEY = 'rentit_compare_v1';
 
 const CATEGORY_LABELS = Object.freeze({
   laptops: 'LAPTOPS',
@@ -16,253 +16,42 @@ const CATEGORY_LABELS = Object.freeze({
   'gaming-consoles': 'GAMING CONSOLES',
 });
 
-const DEFAULT_PRODUCTS = [
+const PROMO_RATES = Object.freeze({
+  RENT10: 0.1,
+  WEEKEND15: 0.15,
+});
+
+const HOW_STEP_DETAILS = [
+  'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.',
+  'Choose your rental start date, duration, and pickup or courier handoff right inside your rental cart.',
+  'Pick up or receive verified gear, use it for your project or game night, and return it smoothly when done.',
+];
+
+const CURATED_BUNDLES = [
   {
-    id: 'epson-home-cinema-1080',
-    name: 'Epson Home Cinema 1080',
-    category: 'projectors',
-    categoryLabel: 'PROJECTORS',
-    dailyRate: 2380,
-    buyPrice: 36465,
-    condition: 'Very good condition',
-    shortSpec: 'Full HD projector',
-    owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
-    location: 'Brooklyn, NY',
-    image: './assets/product-epson-1080.png',
-    gallery: [
-      './assets/product-epson-1080.png',
-      './assets/product-epson-rear.png',
-      './assets/product-epson-accessories.png',
-    ],
-    specs: [
-      ['Resolution / brightness', '1920 × 1080 / 3,400 lm'],
-      ['Inputs', '2 × HDMI'],
-    ],
-    notes: 'Light wear on the case. Remote and power cable included.',
-    published: true,
+    id: 'creator-studio-kit',
+    title: 'Creator Studio Kit',
+    subtitle: 'Full-frame camera + lightweight editing laptop.',
+    discount: 0.15,
+    itemIds: ['sony-a7-iv', 'macbook-air-m3'],
   },
   {
-    id: 'benq-th575',
-    name: 'BenQ TH575',
-    category: 'projectors',
-    categoryLabel: 'PROJECTORS',
-    dailyRate: 2720,
-    buyPrice: 40715,
-    condition: 'Like new condition',
-    shortSpec: 'Full HD · 3,800 lm',
-    owner: 'Jordan Lee',
-    rating: '★ 4.8 (18)',
-    location: 'Queens, NY',
-    image: './assets/product-benq-th575.png',
-    specs: [
-      ['Resolution / brightness', '1920 × 1080 / 3,800 lm'],
-      ['Inputs', '2 × HDMI, USB-A'],
-    ],
-    notes: 'Includes original remote, HDMI cable, and padded carry sleeve.',
-    published: true,
+    id: 'movie-night-bundle',
+    title: 'Movie Night Bundle',
+    subtitle: 'Full HD projector paired with a PlayStation 5.',
+    discount: 0.2,
+    itemIds: ['epson-home-cinema-1080', 'playstation-5'],
   },
   {
-    id: 'anker-nebula-capsule-3',
-    name: 'Anker Nebula Capsule 3',
-    category: 'projectors',
-    categoryLabel: 'PROJECTORS',
-    dailyRate: 1870,
-    buyPrice: 29665,
-    condition: 'Good condition',
-    shortSpec: 'Portable Full HD',
-    owner: 'Nina Patel',
-    rating: '★ 4.9 (31)',
-    location: 'Manhattan, NY',
-    image: './assets/product-nebula-capsule.png',
-    specs: [
-      ['Resolution / brightness', '1920 × 1080 / 200 ANSI lm'],
-      ['Battery', 'Up to 2.5 hrs playback'],
-    ],
-    notes: 'Compact portable projector with USB-C charger and mini tripod.',
-    published: true,
-  },
-  {
-    id: 'macbook-air-m3',
-    name: 'MacBook Air 13″ (M3)',
-    category: 'laptops',
-    categoryLabel: 'LAPTOPS',
-    dailyRate: 2975,
-    buyPrice: 80665,
-    condition: 'Like new condition',
-    shortSpec: '13.6″ Display · Everyday work',
-    owner: 'Alex Rivera',
-    rating: '★ 5.0 (14)',
-    location: 'Brooklyn, NY',
-    image: './assets/product-macbook-air.png',
-    specs: [
-      ['Display', '13.6″ Liquid Retina'],
-      ['Best for', 'Everyday work'],
-    ],
-    notes: 'Lightweight Mac for everyday work and travel. MagSafe charger included.',
-    published: true,
-  },
-  {
-    id: 'thinkpad-x1-carbon-gen12',
-    name: 'ThinkPad X1 Carbon Gen 12',
-    category: 'laptops',
-    categoryLabel: 'LAPTOPS',
-    dailyRate: 2465,
-    buyPrice: 76415,
-    condition: 'Very good condition',
-    shortSpec: '14″ Display · Business',
-    owner: 'Taylor Kim',
-    rating: '★ 4.7 (11)',
-    location: 'Jersey City, NJ',
-    image: './assets/product-thinkpad-x1.png',
-    specs: [
-      ['Display', '14″ Anti-glare'],
-      ['Best for', 'Business'],
-    ],
-    notes: 'Business laptop with a compact 14-inch design and USB-C charger.',
-    published: true,
-  },
-  {
-    id: 'rog-zephyrus-g14',
-    name: 'ROG Zephyrus G14 (2024)',
-    category: 'laptops',
-    categoryLabel: 'LAPTOPS',
-    dailyRate: 3570,
-    buyPrice: 106165,
-    condition: 'Like new condition',
-    shortSpec: '14″ OLED · Gaming',
-    owner: 'Samir Rao',
-    rating: '★ 4.9 (22)',
-    location: 'Manhattan, NY',
-    image: './assets/product-rog-g14.png',
-    specs: [
-      ['Display', '14″ 120 Hz OLED'],
-      ['Best for', 'Gaming'],
-    ],
-    notes: 'Compact gaming laptop with dedicated graphics and power brick.',
-    published: true,
-  },
-  {
-    id: 'sony-a7-iv',
-    name: 'Sony a7 IV',
-    category: 'cameras',
-    categoryLabel: 'CAMERAS',
-    dailyRate: 3825,
-    buyPrice: 161415,
-    condition: 'Very good condition',
-    shortSpec: 'Full frame · 33 MP',
-    owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
-    location: 'Brooklyn, NY',
-    image: './assets/product-sony-a7iv.png',
-    specs: [
-      ['Sensor', 'Full frame'],
-      ['Resolution', '33 MP'],
-    ],
-    notes: 'Hybrid full-frame body for photos and video with 2 batteries.',
-    published: true,
-  },
-  {
-    id: 'canon-eos-r6-mark-ii',
-    name: 'Canon EOS R6 Mark II',
-    category: 'cameras',
-    categoryLabel: 'CAMERAS',
-    dailyRate: 4080,
-    buyPrice: 165665,
-    condition: 'Like new condition',
-    shortSpec: 'Full frame · 24.2 MP',
-    owner: 'Elena Brooks',
-    rating: '★ 4.9 (19)',
-    location: 'Astoria, NY',
-    image: './assets/product-canon-r6.png',
-    specs: [
-      ['Sensor', 'Full frame'],
-      ['Resolution', '24.2 MP'],
-    ],
-    notes: 'Full-frame body for fast-moving subjects with RF kit lens.',
-    published: true,
-  },
-  {
-    id: 'fujifilm-xt5',
-    name: 'Fujifilm X-T5',
-    category: 'cameras',
-    categoryLabel: 'CAMERAS',
-    dailyRate: 2380,
-    buyPrice: 118915,
-    condition: 'Very good condition',
-    shortSpec: 'APS-C · 40.2 MP',
-    owner: 'Nina Patel',
-    rating: '★ 4.9 (31)',
-    location: 'Hoboken, NJ',
-    image: './assets/product-fujifilm-xt5.png',
-    specs: [
-      ['Sensor', 'APS-C'],
-      ['Resolution', '40.2 MP'],
-    ],
-    notes: 'Compact body focused on still photography with XF lens.',
-    published: true,
-  },
-  {
-    id: 'playstation-5',
-    name: 'PlayStation 5',
-    category: 'gaming-consoles',
-    categoryLabel: 'GAMING CONSOLES',
-    dailyRate: 2040,
-    buyPrice: 35615,
-    condition: 'Very good condition',
-    shortSpec: 'TV · 825 GB',
-    owner: 'Marcus Vance',
-    rating: '★ 4.8 (27)',
-    location: 'Brooklyn, NY',
-    image: './assets/product-ps5.png',
-    specs: [
-      ['Play style', 'TV'],
-      ['Storage', '825 GB'],
-    ],
-    notes: 'Disc console with DualSense controller and HDMI 2.1 cable.',
-    published: true,
-  },
-  {
-    id: 'xbox-series-x',
-    name: 'Xbox Series X',
-    category: 'gaming-consoles',
-    categoryLabel: 'GAMING CONSOLES',
-    dailyRate: 1870,
-    buyPrice: 33915,
-    condition: 'Good condition',
-    shortSpec: 'TV · 1 TB',
-    owner: 'Jordan Lee',
-    rating: '★ 4.8 (18)',
-    location: 'Manhattan, NY',
-    image: './assets/product-xbox-x.png',
-    specs: [
-      ['Play style', 'TV'],
-      ['Storage', '1 TB'],
-    ],
-    notes: 'Black 1 TB model with a disc drive and wireless controller.',
-    published: true,
-  },
-  {
-    id: 'nintendo-switch-oled',
-    name: 'Nintendo Switch OLED',
-    category: 'gaming-consoles',
-    categoryLabel: 'GAMING CONSOLES',
-    dailyRate: 1530,
-    buyPrice: 23715,
-    condition: 'Like new condition',
-    shortSpec: 'Hybrid · 64 GB',
-    owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
-    location: 'Brooklyn, NY',
-    image: './assets/product-switch-oled.png',
-    specs: [
-      ['Play style', 'Hybrid'],
-      ['Storage', '64 GB'],
-    ],
-    notes: 'Play handheld, on a tabletop, or on a TV. Dock and case included.',
-    published: true,
+    id: 'remote-work-kit',
+    title: 'Remote Work & Pitch Kit',
+    subtitle: 'Business ThinkPad + portable capsule projector.',
+    discount: 0.12,
+    itemIds: ['thinkpad-x1-carbon-gen12', 'anker-nebula-capsule-3'],
   },
 ];
+
+const DEFAULT_PRODUCTS = [];
 
 const DEFAULT_SITE_CONFIG = {
   maintenanceMode: false,
@@ -373,6 +162,11 @@ function safeStorageSet(key, value) {
   }
 }
 
+function getCookie(name) {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 function isAdminRole(role) {
   return role === 'admin' || role === 'superadmin';
 }
@@ -405,9 +199,7 @@ function normalizeProduct(raw) {
 
   const image = sanitizeUrl(raw.image, './assets/product-epson-1080.png');
   const galleryRaw = Array.isArray(raw.gallery) ? raw.gallery : [image];
-  const gallery = galleryRaw
-    .map((src) => sanitizeUrl(src, ''))
-    .filter(Boolean);
+  const gallery = galleryRaw.map((src) => sanitizeUrl(src, '')).filter(Boolean);
   if (gallery.length === 0) gallery.push(image);
 
   const specsRaw = Array.isArray(raw.specs) ? raw.specs : [];
@@ -470,11 +262,6 @@ function normalizeSiteConfig(raw) {
   };
 }
 
-function getCookie(name) {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : '';
-}
-
 function getApiBase() {
   return String(window.RENTIT_CONFIG?.apiBase ?? '').replace(/\/+$/, '');
 }
@@ -504,7 +291,7 @@ async function apiRequest(path, options = {}) {
     payload = null;
   }
   if (!response.ok) {
-    const err = new Error(payload?.message || `Request failed (${response.status})`);
+    const err = new Error(payload?.message || payload?.detail || `Request failed (${response.status})`);
     err.status = response.status;
     err.payload = payload;
     throw err;
@@ -514,10 +301,9 @@ async function apiRequest(path, options = {}) {
 
 function getProducts(includeHidden = false) {
   const stored = safeJsonParse(safeStorageGet(PRODUCTS_KEY), null);
-  const rawList = Array.isArray(stored) ? stored : DEFAULT_PRODUCTS;
+  const rawList = Array.isArray(stored) ? stored : [];
   const normalized = rawList.map(normalizeProduct).filter(Boolean);
-  const list = normalized.length > 0 ? normalized : DEFAULT_PRODUCTS.map((p) => ({ ...p }));
-  return includeHidden ? list : list.filter((p) => p.published !== false);
+  return includeHidden ? normalized : normalized.filter((p) => p.published !== false);
 }
 
 async function syncProductsFromBackend() {
@@ -559,19 +345,29 @@ function getSession() {
   const parsed = safeJsonParse(safeStorageGet(SESSION_KEY), null);
   if (!parsed || typeof parsed.email !== 'string' || !parsed.email.trim()) return null;
   const role = parsed.role === 'superadmin' || parsed.role === 'admin' ? parsed.role : 'user';
+  const wallet = Number(parsed.wallet_balance);
   return {
     name: String(parsed.name || 'User').trim(),
     email: parsed.email.trim(),
     role,
+    wallet_balance: Number.isFinite(wallet) && wallet >= 0 ? wallet : 0,
   };
 }
 
-function saveSession(name, email, role = 'user') {
+function saveSession(name, email, role = 'user', walletBalance = null) {
   const safeRole = role === 'superadmin' || role === 'admin' ? role : 'user';
+  const existing = getSession();
+  const nextWallet =
+    walletBalance !== null && Number.isFinite(Number(walletBalance))
+      ? Number(walletBalance)
+      : existing && existing.email === String(email || '').trim()
+        ? existing.wallet_balance
+        : 0;
   safeStorageSet(SESSION_KEY, {
     name: String(name || 'User').trim(),
     email: String(email || '').trim(),
     role: safeRole,
+    wallet_balance: nextWallet,
   });
 }
 
@@ -581,6 +377,61 @@ function clearSession() {
   } catch {
     // Ignore storage removal errors
   }
+}
+
+// Cart & Compare Local Bag Helpers
+function getCart() {
+  const parsed = safeJsonParse(safeStorageGet(CART_KEY), null);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function saveCart(items) {
+  safeStorageSet(CART_KEY, Array.isArray(items) ? items : []);
+  updateCartBadge();
+}
+
+function addToCart(product, mode = 'rent', days = 3) {
+  if (!product || !product.id) return;
+  const items = getCart();
+  const safeDays = Math.max(1, Math.min(30, Math.round(Number(days) || 3)));
+  const existing = items.find((item) => item.id === product.id);
+  if (existing) {
+    existing.mode = mode;
+    existing.days = safeDays;
+    existing.name = product.name;
+    existing.dailyRate = product.dailyRate;
+    existing.buyPrice = product.buyPrice;
+    existing.image = product.image;
+  } else {
+    items.push({
+      id: product.id,
+      name: product.name,
+      categoryLabel: product.categoryLabel,
+      dailyRate: product.dailyRate,
+      buyPrice: product.buyPrice,
+      image: product.image,
+      mode: mode === 'buy' ? 'buy' : 'rent',
+      days: safeDays,
+    });
+  }
+  saveCart(items);
+}
+
+function updateCartBadge() {
+  const badge = document.getElementById('nav-cart-badge');
+  if (!badge) return;
+  const count = getCart().length;
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
+function getCompareIds() {
+  const parsed = safeJsonParse(safeStorageGet(COMPARE_KEY), null);
+  return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
+}
+
+function saveCompareIds(ids) {
+  safeStorageSet(COMPARE_KEY, (Array.isArray(ids) ? ids : []).filter(Boolean).slice(0, 3));
 }
 
 function applySiteConfig(config) {
@@ -630,7 +481,7 @@ function applySiteConfig(config) {
 
   const guestNoteEl = document.getElementById('hero-guest-note');
   if (guestNoteEl && !getSession()) {
-    guestNoteEl.textContent = safeConfig.home.guestNote;
+    guestNoteEl.innerHTML = `${escapeHtml(safeConfig.home.guestNote)} <a href="./login.html" id="hero-signin-btn" style="text-decoration: underline; color: var(--text-light)">Sign in</a>`;
   }
 }
 
@@ -681,13 +532,14 @@ async function initHeaderSession() {
   const signOutBtn = document.getElementById('sign-out-btn');
 
   applyHeaderSessionUI(session);
+  updateCartBadge();
 
   if (getApiBase()) {
     try {
       const res = await apiRequest('/api/auth/me', { method: 'GET' });
       const user = res?.user || res;
       if (user && user.email) {
-        saveSession(user.name || 'User', user.email, user.role || 'user');
+        saveSession(user.name || 'User', user.email, user.role || 'user', user.wallet_balance);
         applyHeaderSessionUI(getSession());
       }
     } catch (err) {
@@ -723,6 +575,41 @@ async function initHeaderSession() {
   }
 }
 
+// 1b. Home Page Category Counts & Interactive How It Works Steps
+function initHomePage() {
+  const countEls = document.querySelectorAll('[data-cat-count]');
+  const stepBtns = document.querySelectorAll('[data-how-step]');
+  const stepDetail = document.getElementById('how-step-detail');
+
+  if (countEls.length > 0) {
+    const updateCounts = (catalog) => {
+      const counts = {};
+      catalog.forEach((p) => {
+        counts[p.category] = (counts[p.category] || 0) + 1;
+      });
+      countEls.forEach((el) => {
+        const key = el.dataset.catCount;
+        const n = counts[key] || 0;
+        el.textContent = n > 0 ? `${n} ${n === 1 ? 'listing' : 'listings'}` : '';
+      });
+    };
+    updateCounts(getProducts(false));
+    if (getApiBase()) {
+      syncProductsFromBackend().then(updateCounts);
+    }
+  }
+
+  if (stepBtns.length > 0 && stepDetail) {
+    stepBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.howStep || 0);
+        stepBtns.forEach((b) => b.classList.toggle('how-step--active', b === btn));
+        stepDetail.textContent = HOW_STEP_DETAILS[idx] || HOW_STEP_DETAILS[0];
+      });
+    });
+  }
+}
+
 // 2. Sign In Page
 function initLoginPage() {
   const loginForm = document.getElementById('login-form');
@@ -749,11 +636,10 @@ function initLoginPage() {
   const signupError = document.getElementById('signup-error');
   const cardTitle = document.querySelector('.auth-card__title');
   const cardSubtitle = document.querySelector('.auth-card__subtitle');
-  const defaultTitleText = cardTitle ? cardTitle.textContent : 'Welcome Back';
-  const defaultSubtitleText = cardSubtitle ? cardSubtitle.textContent : 'Sign in to manage your rentals.';
+  const defaultTitleText = cardTitle ? cardTitle.textContent : 'Sign in to rentIT';
+  const defaultSubtitleText = cardSubtitle ? cardSubtitle.textContent : 'Sign in to manage your rentals';
 
   const params = new URLSearchParams(window.location.search);
-  const nextParam = params.get('next');
   let isSubmitting = false;
 
   function showAuthMode(mode) {
@@ -805,37 +691,28 @@ function initLoginPage() {
     }
 
     if (loginError) loginError.hidden = true;
-
-    if (getApiBase()) {
-      isSubmitting = true;
-      if (submitBtn) submitBtn.disabled = true;
-      try {
-        const res = await apiRequest('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-        });
-        const user = res?.user || res;
-        if (!user || !user.email) {
-          throw new Error('Invalid authentication response from server.');
-        }
-        saveSession(user.name || 'User', user.email, user.role || 'user');
-        window.location.href = resolvePostLoginUrl(user.role);
-      } catch (err) {
-        if (loginError) {
-          loginError.textContent = err.message || 'Invalid credentials.';
-          loginError.hidden = false;
-        }
-      } finally {
-        isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      const user = res?.user || res;
+      if (!user || !user.email) {
+        throw new Error('Invalid authentication response from server.');
       }
-      return;
+      saveSession(user.name || 'User', user.email, user.role || 'user', user.wallet_balance);
+      window.location.href = resolvePostLoginUrl(user.role);
+    } catch (err) {
+      if (loginError) {
+        loginError.textContent = err.message || 'Invalid credentials.';
+        loginError.hidden = false;
+      }
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
-
-    const rawName = email.split('@')[0].replace(/[._-]/g, ' ');
-    const displayName = rawName.replace(/\b\w/g, (c) => c.toUpperCase()) || 'User';
-    saveSession(displayName, email, 'user');
-    window.location.href = resolvePostLoginUrl('user');
   });
 
   if (forgotOpenBtn && forgotForm) {
@@ -882,70 +759,57 @@ function initLoginPage() {
 
       if (!firstName || !email || !phone || password.length < 8) {
         if (signupError) {
-          signupError.textContent = 'Enter your first name, email, phone number, and a password of at least 8 characters.';
+          signupError.textContent =
+            'Enter your first name, email, phone number, and a password of at least 8 characters.';
           signupError.hidden = false;
         }
         return;
       }
 
       if (signupError) signupError.hidden = true;
-
-      if (getApiBase()) {
-        isSubmitting = true;
-        if (signupSubmitBtn) signupSubmitBtn.disabled = true;
-        try {
-          const res = await apiRequest('/api/register/', {
-            method: 'POST',
-            body: JSON.stringify({
-              first_name: firstName,
-              last_name: lastName,
-              name,
-              email,
-              phone,
-              address,
-              password,
-            }),
-          });
-          const user = res?.user || { name: res?.name || name, email: res?.email || email, role: 'user' };
-          saveSession(user.name, user.email, user.role || 'user');
-          window.location.href = resolvePostLoginUrl(user.role);
-        } catch (err) {
-          if (signupError) {
-            signupError.textContent = err.message || 'Could not create account.';
-            signupError.hidden = false;
-          }
-        } finally {
-          isSubmitting = false;
-          if (signupSubmitBtn) signupSubmitBtn.disabled = false;
+      isSubmitting = true;
+      if (signupSubmitBtn) signupSubmitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/register/', {
+          method: 'POST',
+          body: JSON.stringify({
+            first_name: firstName,
+            last_name: lastName,
+            name,
+            email,
+            phone,
+            address,
+            password,
+          }),
+        });
+        const user = res?.user || { name: res?.name || name, email: res?.email || email, role: 'user' };
+        saveSession(user.name, user.email, user.role || 'user', user.wallet_balance);
+        window.location.href = resolvePostLoginUrl(user.role);
+      } catch (err) {
+        if (signupError) {
+          signupError.textContent = err.message || 'Could not create account.';
+          signupError.hidden = false;
         }
-        return;
+      } finally {
+        isSubmitting = false;
+        if (signupSubmitBtn) signupSubmitBtn.disabled = false;
       }
-
-      saveSession(name, email, 'user');
-      window.location.href = './index.html';
     });
   }
 
   if (sendResetBtn && resetStatus) {
     sendResetBtn.addEventListener('click', async () => {
       const targetEmail = resetEmailInput ? resetEmailInput.value.trim() : '';
-      if (getApiBase()) {
-        try {
-          const data = await apiRequest('/api/forgot-password/', {
-            method: 'POST',
-            body: JSON.stringify({ email: targetEmail }),
-          });
-          resetStatus.textContent =
-            data?.message || `Password reset instructions sent to ${targetEmail || 'your email'}.`;
-          resetStatus.hidden = false;
-          return;
-        } catch (err) {
-          resetStatus.textContent = err.message || 'Enter your account email.';
-          resetStatus.hidden = false;
-          return;
-        }
+      try {
+        const data = await apiRequest('/api/forgot-password/', {
+          method: 'POST',
+          body: JSON.stringify({ email: targetEmail }),
+        });
+        resetStatus.textContent =
+          data?.message || `Password reset instructions sent to ${targetEmail || 'your email'}.`;
+      } catch (err) {
+        resetStatus.textContent = err.message || 'Enter your account email.';
       }
-      resetStatus.textContent = `Password reset instructions sent to ${targetEmail || 'your email'}.`;
       resetStatus.hidden = false;
     });
   }
@@ -964,26 +828,20 @@ function initLoginPage() {
 
   if (googleDemoBtn) {
     googleDemoBtn.addEventListener('click', async () => {
-      if (getApiBase()) {
-        try {
-          const data = await apiRequest('/api/demo-login/', { method: 'POST' });
-          const user = data?.user;
-          if (user && user.email) {
-            saveSession(user.name || 'Demo User', user.email, user.role || 'user');
-            window.location.href = resolvePostLoginUrl(user.role);
-            return;
-          }
-        } catch {
-          if (googleModal) googleModal.hidden = true;
-          if (loginError) {
-            loginError.textContent = 'Demo login failed. Please try again.';
-            loginError.hidden = false;
-          }
-          return;
+      try {
+        const data = await apiRequest('/api/demo-login/', { method: 'POST' });
+        const user = data?.user;
+        if (user && user.email) {
+          saveSession(user.name || 'Demo User', user.email, user.role || 'user', user.wallet_balance);
+          window.location.href = resolvePostLoginUrl(user.role);
+        }
+      } catch {
+        if (googleModal) googleModal.hidden = true;
+        if (loginError) {
+          loginError.textContent = 'Demo login failed. Please try again.';
+          loginError.hidden = false;
         }
       }
-      saveSession('Demo User', 'demo.user@rentit.in', 'user');
-      window.location.href = './index.html';
     });
   }
 }
@@ -1121,49 +979,39 @@ function initProductsPage() {
     });
   }
 
-  if (filtersDoneBtn) {
-    filtersDoneBtn.addEventListener('click', () => setDropdownOpen(false));
-  }
-
-  sortButtons.forEach((btn) => {
+  if (filtersDoneBtn) filtersDoneBtn.addEventListener('click', () => setDropdownOpen(false));
+  sortButtons.forEach((btn) =>
     btn.addEventListener('click', () => {
       sortBy = btn.dataset.sort || 'featured';
       renderProducts();
-    });
-  });
-
-  catButtons.forEach((btn) => {
+    })
+  );
+  catButtons.forEach((btn) =>
     btn.addEventListener('click', () => {
       activeCat = btn.dataset.cat || 'all';
       renderProducts();
-    });
-  });
-
-  priceButtons.forEach((btn) => {
+    })
+  );
+  priceButtons.forEach((btn) =>
     btn.addEventListener('click', () => {
       priceRange = btn.dataset.price || 'all';
       renderProducts();
-    });
-  });
-
+    })
+  );
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       searchQuery = searchInput.value;
       renderProducts();
     });
   }
-
   if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
   if (dropdownResetBtn) dropdownResetBtn.addEventListener('click', resetAllFilters);
 
   renderProducts();
-
-  if (getApiBase()) {
-    syncProductsFromBackend().then((fresh) => {
-      catalog = fresh;
-      renderProducts();
-    });
-  }
+  syncProductsFromBackend().then((fresh) => {
+    catalog = fresh;
+    renderProducts();
+  });
 }
 
 // 4. Device Details Page
@@ -1173,7 +1021,12 @@ function initDevicePage() {
 
   let currentProduct = null;
 
+  const daysInput = document.getElementById('device-days-input');
+  const estTotalEl = document.getElementById('device-est-total');
   const msgEl = document.getElementById('device-action-msg');
+  const relatedSection = document.getElementById('related-devices-section');
+  const relatedGrid = document.getElementById('related-devices-grid');
+
   function showMsg(text, isError = false) {
     if (!msgEl) return;
     msgEl.classList.toggle('status-banner--error', isError);
@@ -1182,14 +1035,37 @@ function initDevicePage() {
     msgEl.hidden = false;
   }
 
+  function updateEstimate() {
+    if (!currentProduct || !daysInput || !estTotalEl) return;
+    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput.value) || 1)));
+    estTotalEl.textContent = `${formatInr(currentProduct.dailyRate * days)} total`;
+  }
+
+  if (daysInput) {
+    daysInput.addEventListener('input', updateEstimate);
+  }
+
+  document.getElementById('add-to-cart-btn')?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput?.value) || 3)));
+    addToCart(currentProduct, 'rent', days);
+    showMsg(`Added ${currentProduct.name} (${days} day${days === 1 ? '' : 's'}) to your cart.`, false);
+  });
+
+  document.getElementById('compare-device-btn')?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const ids = getCompareIds();
+    if (!ids.includes(currentProduct.id)) {
+      ids.unshift(currentProduct.id);
+      saveCompareIds(ids);
+    }
+    window.location.href = './compare.html';
+  });
+
   async function submitOrder(orderType, agreedPrice, successBuilder) {
     if (!currentProduct) return;
     if (!getSession()) {
       showMsg('Please sign in first to submit a rental or purchase request.', true);
-      return;
-    }
-    if (!getApiBase()) {
-      showMsg(successBuilder({ order_id: 'LOCAL', agreed_price: agreedPrice }), false);
       return;
     }
     try {
@@ -1216,6 +1092,7 @@ function initDevicePage() {
         `Rental request #${order.order_id} submitted for ${currentProduct.name} (${formatInr(order.agreed_price)} / day).`
     );
   });
+
   document.getElementById('buy-now-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
     submitOrder(
@@ -1225,23 +1102,22 @@ function initDevicePage() {
         `Purchase order #${order.order_id} submitted for ${currentProduct.name} (${formatInr(order.agreed_price)}).`
     );
   });
-  document.getElementById('make-offer-btn')?.addEventListener('click', () => {
+
+  document.getElementById('make-offer-btn')?.addEventListener('click', async () => {
     if (!currentProduct) return;
-    const defaultOffer = currentProduct.buyPrice || currentProduct.dailyRate || '';
-    const input = window.prompt(`Enter your offer amount (₹) for ${currentProduct.name}:`, String(defaultOffer));
-    if (input === null) return;
-    const amount = Number(input.trim());
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showMsg('Enter a valid positive offer amount.', true);
+    if (!getSession()) {
+      showMsg('Please sign in first to save this device to your wishlist.', true);
       return;
     }
-    const orderType = currentProduct.buyPrice ? 'SALE' : 'RENTAL';
-    submitOrder(
-      orderType,
-      amount.toFixed(2),
-      (order) =>
-        `Offer #${order.order_id} (${formatInr(order.agreed_price)}) submitted to ${currentProduct.owner} on ${currentProduct.name}.`
-    );
+    try {
+      await apiRequest('/api/account/wishlist', {
+        method: 'POST',
+        body: JSON.stringify({ device: currentProduct.id }),
+      });
+      showMsg(`${currentProduct.name} saved to your wishlist.`, false);
+    } catch (err) {
+      showMsg(err.message || 'Could not save device.', true);
+    }
   });
 
   function renderDevice(catalog) {
@@ -1260,13 +1136,15 @@ function initDevicePage() {
     document.title = `${product.name} — rentIT`;
     document.getElementById('device-breadcrumb').textContent = `← ${product.categoryLabel} / DEVICE DETAILS`;
     titleEl.textContent = product.name;
-    document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
+    document.getElementById('device-subtitle').textContent =
+      `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
     document.getElementById('device-condition').textContent = product.condition;
     document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
     document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
     document.getElementById('device-notes').textContent = product.notes;
     document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
     document.getElementById('device-location').textContent = product.location;
+    updateEstimate();
 
     const mainImg = document.getElementById('device-main-img');
     mainImg.src = sanitizeUrl(product.image);
@@ -1306,12 +1184,802 @@ function initDevicePage() {
     } else {
       thumbsEl.hidden = true;
     }
+
+    if (relatedSection && relatedGrid) {
+      const related = catalog
+        .filter((p) => p.id !== product.id && p.category === product.category)
+        .slice(0, 3);
+      if (related.length > 0) {
+        relatedSection.hidden = false;
+        relatedGrid.innerHTML = related
+          .map(
+            (p) => `
+            <article class="product-card">
+              <div class="product-card__media">
+                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
+              </div>
+              <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
+              <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
+              <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
+              <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View device</a>
+            </article>
+          `
+          )
+          .join('');
+      } else {
+        relatedSection.hidden = true;
+      }
+    }
   }
 
   renderDevice(getProducts(false));
-  if (getApiBase()) {
-    syncProductsFromBackend().then(renderDevice);
+  syncProductsFromBackend().then(renderDevice);
+}
+
+// 5. Register Page (dedicated register.html)
+function initRegisterPage() {
+  const form = document.getElementById('register-form');
+  if (!form) return;
+
+  const nameInput = document.getElementById('reg-name');
+  const emailInput = document.getElementById('reg-email');
+  const pwInput = document.getElementById('reg-password');
+  const confirmInput = document.getElementById('reg-confirm');
+  const toggleBtn = document.getElementById('reg-toggle-pw');
+  const errorEl = document.getElementById('register-error');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  if (toggleBtn && pwInput) {
+    toggleBtn.addEventListener('click', () => {
+      const hidden = pwInput.type === 'password';
+      pwInput.type = hidden ? 'text' : 'password';
+      toggleBtn.textContent = hidden ? 'Hide' : 'Show';
+    });
   }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errorEl) errorEl.hidden = true;
+
+    const name = nameInput ? nameInput.value.trim() : '';
+    const email = emailInput ? emailInput.value.trim() : '';
+    const password = pwInput ? pwInput.value : '';
+    const confirm = confirmInput ? confirmInput.value : '';
+
+    const showErr = (msg) => {
+      if (errorEl) {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+      }
+    };
+
+    if (!name || !email || !password) return showErr('Fill in name, email, and password.');
+    if (password.length < 6) return showErr('Password must be at least 6 characters.');
+    if (password !== confirm) return showErr('Passwords do not match.');
+
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiRequest('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password }),
+      });
+      const user = res?.user || res || { name, email, role: 'user' };
+      saveSession(user.name || name, user.email || email, user.role || 'user', user.wallet_balance);
+      window.location.href = './index.html';
+    } catch (err) {
+      showErr(err.message || 'Could not create account.');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+// 6. List / Sell a Device Page
+function initListDevicePage() {
+  const form = document.getElementById('list-device-form');
+  if (!form) return;
+
+  const dailyInput = document.getElementById('list-daily');
+  const imgSelect = document.getElementById('list-image');
+  const imgPreview = document.getElementById('list-img-preview');
+  const estDaily = document.getElementById('est-daily');
+  const estWeekly = document.getElementById('est-weekly');
+  const errEl = document.getElementById('list-device-error');
+  const successEl = document.getElementById('list-device-success');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  if (imgSelect && imgPreview) {
+    imgSelect.addEventListener('change', () => {
+      imgPreview.src = sanitizeUrl(imgSelect.value, './assets/product-macbook-air.png');
+    });
+  }
+
+  if (dailyInput && estDaily && estWeekly) {
+    dailyInput.addEventListener('input', () => {
+      const rate = Number(dailyInput.value);
+      const safeRate = Number.isFinite(rate) && rate > 0 ? Math.round(rate) : 0;
+      estDaily.textContent = `${formatInr(safeRate)} / day`;
+      estWeekly.textContent = formatInr(safeRate * 4);
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errEl) errEl.hidden = true;
+    if (successEl) successEl.hidden = true;
+
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+    };
+
+    if (!getSession()) {
+      return showErr('Please sign in first to publish a device listing.');
+    }
+
+    const name = document.getElementById('list-name').value.trim();
+    const category = document.getElementById('list-category').value;
+    const dailyRate = Number(document.getElementById('list-daily').value);
+    const buyPrice = Number(document.getElementById('list-buy').value || 0);
+    const condition = document.getElementById('list-condition').value;
+    const location = document.getElementById('list-location').value.trim() || 'India';
+    const shortSpec = document.getElementById('list-short-spec').value.trim();
+    const image = document.getElementById('list-image').value;
+    const notes = document.getElementById('list-notes').value.trim();
+
+    if (!name) return showErr('Enter a device name.');
+    if (!Number.isFinite(dailyRate) || dailyRate < 100) {
+      return showErr('Daily rental rate must be at least ₹100.');
+    }
+    if (!Number.isFinite(buyPrice) || buyPrice < 0) {
+      return showErr('Buyout price must be ₹0 or greater.');
+    }
+
+    const session = getSession();
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') +
+      '-' +
+      Date.now().toString().slice(-4);
+
+    const product = normalizeProduct({
+      id: slug,
+      name,
+      category,
+      dailyRate,
+      buyPrice,
+      condition,
+      shortSpec: shortSpec || CATEGORY_LABELS[normalizeCategory(category)],
+      owner: session ? session.name : 'Community Member',
+      rating: '★ 5.0 (New)',
+      location,
+      image,
+      gallery: [image],
+      specs: [['Condition', condition], ['Location', location]],
+      notes: notes || 'Includes charger and basic accessories.',
+      published: true,
+    });
+
+    if (!product) return showErr('Please check your listing inputs.');
+
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const created = await apiRequest('/api/products', {
+        method: 'POST',
+        body: JSON.stringify(product),
+      });
+      const savedProduct = normalizeProduct(created || product) || product;
+      const catalog = getProducts(true);
+      catalog.unshift(savedProduct);
+      safeStorageSet(PRODUCTS_KEY, catalog);
+
+      if (successEl) {
+        successEl.innerHTML = `"${escapeHtml(savedProduct.name)}" is live. <a href="./device.html?id=${encodeURIComponent(savedProduct.id)}" style="text-decoration: underline">View listing</a>`;
+        successEl.hidden = false;
+      }
+      form.reset();
+    } catch (err) {
+      showErr(err.message || 'Could not publish device.');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+// 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications from SQL)
+async function initAccountPage() {
+  const signedInWrap = document.getElementById('account-signed-in');
+  const guestCard = document.getElementById('account-guest-card');
+  if (!signedInWrap || !guestCard) return;
+
+  const session = getSession();
+  if (!session) {
+    guestCard.hidden = false;
+    return;
+  }
+
+  signedInWrap.hidden = false;
+  const params = new URLSearchParams(window.location.search);
+  const validTabs = new Set(['rentals', 'orders', 'listings', 'wishlist', 'wallet', 'notifications']);
+  let activeTab = validTabs.has(params.get('tab')) ? params.get('tab') : 'rentals';
+
+  const TAB_TITLES = {
+    rentals: 'My rentals',
+    orders: 'My orders',
+    listings: 'My listings',
+    wishlist: 'Wishlist',
+    wallet: 'Wallet',
+    notifications: 'Notifications',
+  };
+
+  const tabBtns = document.querySelectorAll('[data-account-tab]');
+  const panelTitle = document.getElementById('account-panel-title');
+  const panelBody = document.getElementById('account-panel-body');
+
+  let activity = {
+    wallet_balance: session.wallet_balance || 0,
+    rentals: [],
+    orders: [],
+    listings: [],
+    wishlist: [],
+    notifications: [],
+  };
+
+  function renderTab() {
+    tabBtns.forEach((b) => {
+      b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab);
+    });
+    if (panelTitle) panelTitle.textContent = TAB_TITLES[activeTab] || 'My account';
+    if (!panelBody) return;
+
+    if (activeTab === 'wallet') {
+      panelBody.innerHTML = `
+        <div class="account-item-row">
+          <div>
+            <div class="account-item-row__title">Available RentIT Credits</div>
+            <div class="account-item-row__meta">Signed in as ${escapeHtml(session.email)}</div>
+          </div>
+          <strong>${escapeHtml(formatInr(activity.wallet_balance))}</strong>
+        </div>
+      `;
+      return;
+    }
+
+    const items = activity[activeTab] || [];
+    if (items.length === 0) {
+      panelBody.innerHTML = `
+        <p class="body-muted">No items in ${escapeHtml(TAB_TITLES[activeTab].toLowerCase())} yet.</p>
+        <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
+      `;
+      return;
+    }
+
+    panelBody.innerHTML = items
+      .map(
+        (item) => `
+        <div class="account-item-row">
+          <div>
+            <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+            <div class="account-item-row__meta">${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <strong>${escapeHtml(item.price)}</strong>
+            ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>` : ''}
+          </div>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.accountTab || 'rentals';
+      renderTab();
+    });
+  });
+
+  renderTab();
+  try {
+    const fresh = await apiRequest('/api/account/activity', { method: 'GET' });
+    if (fresh && typeof fresh === 'object') {
+      activity = { ...activity, ...fresh };
+      saveSession(session.name, session.email, session.role, activity.wallet_balance);
+      renderTab();
+    }
+  } catch (err) {
+    if (err && err.status === 401) {
+      clearSession();
+      signedInWrap.hidden = true;
+      guestCard.hidden = false;
+    }
+  }
+}
+
+// 8. Help & Support Page
+function initHelpPage() {
+  const faqSearch = document.getElementById('faq-search');
+  if (faqSearch) {
+    const items = document.querySelectorAll('#faq-list .faq-item');
+    faqSearch.addEventListener('input', () => {
+      const q = faqSearch.value.trim().toLowerCase();
+      items.forEach((item) => {
+        item.hidden = Boolean(q) && !item.textContent.toLowerCase().includes(q);
+      });
+    });
+  }
+
+  const form = document.getElementById('support-form');
+  if (!form) return;
+
+  const errEl = document.getElementById('support-error');
+  const statusEl = document.getElementById('support-status');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (errEl) errEl.hidden = true;
+    if (statusEl) statusEl.hidden = true;
+
+    const name = document.getElementById('sup-name').value.trim();
+    const email = document.getElementById('sup-email').value.trim();
+    const topic = document.getElementById('sup-topic').value;
+    const message = document.getElementById('sup-msg').value.trim();
+
+    if (!name || !email || !message) {
+      if (errEl) {
+        errEl.textContent = 'Enter your name, email, and message.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+
+    try {
+      const res = await apiRequest('/api/support', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, topic, message }),
+      });
+      if (statusEl) {
+        statusEl.textContent = res?.message || `Message received under "${topic}". We will reply to ${email}.`;
+        statusEl.hidden = false;
+      }
+      form.reset();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || 'Could not send message.';
+        errEl.hidden = false;
+      }
+    }
+  });
+}
+
+// 9. Offers & Bundles Page
+function initOffersPage() {
+  const grid = document.getElementById('bundles-grid');
+  if (!grid) return;
+
+  const slider = document.getElementById('bundle-days-slider');
+  const daysLabel = document.getElementById('bundle-days-label');
+  let catalog = getProducts(false);
+
+  document.querySelectorAll('[data-copy-code]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const code = chip.dataset.copyCode || '';
+      if (navigator.clipboard && code) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      const orig = chip.textContent;
+      chip.textContent = `Copied ${code}`;
+      setTimeout(() => {
+        chip.textContent = orig;
+      }, 1400);
+    });
+  });
+
+  function renderBundles() {
+    const days = Math.max(1, Math.min(7, Number(slider?.value || 3)));
+    if (daysLabel) daysLabel.textContent = `${days} ${days === 1 ? 'day' : 'days'}`;
+
+    grid.innerHTML = CURATED_BUNDLES.map((bundle) => {
+      const items = bundle.itemIds
+        .map((id) => catalog.find((p) => p.id === id))
+        .filter(Boolean);
+      const rawTotal = items.reduce((sum, p) => sum + p.dailyRate * days, 0);
+      const finalTotal = Math.round(rawTotal * (1 - bundle.discount));
+      const pct = Math.round(bundle.discount * 100);
+      const names = items.map((p) => escapeHtml(p.name)).join(' + ');
+      return `
+        <article class="offer-card">
+          <span class="pill-badge">Save ${pct}%</span>
+          <h3 class="card-heading">${escapeHtml(bundle.title)}</h3>
+          <p class="body-muted-sm">${escapeHtml(bundle.subtitle)}</p>
+          <p class="body-muted-sm"><strong>Includes:</strong> ${names || 'Bundle items'}</p>
+          <div class="kv-row">
+            <span>${days}-day bundle total</span>
+            <strong>${escapeHtml(formatInr(finalTotal))}</strong>
+          </div>
+          <button type="button" class="btn-neon-full" data-add-bundle="${escapeHtml(bundle.id)}">
+            Add bundle to cart
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('[data-add-bundle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bundle = CURATED_BUNDLES.find((b) => b.id === btn.dataset.addBundle);
+        if (!bundle) return;
+        const days = Math.max(1, Math.min(7, Number(slider?.value || 3)));
+        bundle.itemIds.forEach((id) => {
+          const prod = catalog.find((p) => p.id === id);
+          if (prod) addToCart(prod, 'rent', days);
+        });
+        btn.textContent = 'Added to cart';
+        setTimeout(() => {
+          btn.textContent = 'Add bundle to cart';
+        }, 1400);
+      });
+    });
+  }
+
+  if (slider) slider.addEventListener('input', renderBundles);
+  renderBundles();
+  syncProductsFromBackend().then((fresh) => {
+    catalog = fresh;
+    renderBundles();
+  });
+}
+
+// 10. Compare Devices Page
+function initComparePage() {
+  const thead = document.getElementById('compare-thead');
+  const tbody = document.getElementById('compare-tbody');
+  if (!thead || !tbody) return;
+
+  const slots = [0, 1, 2].map((i) => document.getElementById(`cmp-slot-${i}`));
+  const resetBtn = document.getElementById('compare-reset-btn');
+  let catalog = getProducts(false);
+
+  function renderSelects() {
+    let ids = getCompareIds().filter((id) => catalog.some((p) => p.id === id));
+    if (ids.length === 0 && catalog.length >= 2) {
+      ids = [catalog[0].id, catalog[1].id];
+      saveCompareIds(ids);
+    }
+
+    slots.forEach((sel, idx) => {
+      if (!sel) return;
+      const options = [`<option value="">None</option>`]
+        .concat(
+          catalog.map(
+            (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(formatInr(p.dailyRate))}/day)</option>`
+          )
+        )
+        .join('');
+      sel.innerHTML = options;
+      sel.value = ids[idx] || '';
+    });
+
+    renderTable();
+  }
+
+  function renderTable() {
+    const selected = slots
+      .map((s) => catalog.find((p) => p.id === s?.value))
+      .filter(Boolean);
+
+    if (selected.length === 0) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td class="body-muted">Select at least one device above to compare.</td></tr>';
+      return;
+    }
+
+    thead.innerHTML = `
+      <tr>
+        <th>Feature</th>
+        ${selected
+          .map(
+            (p) => `
+            <th>
+              <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-thumb" />
+              <div>${escapeHtml(p.name)}</div>
+            </th>
+          `
+          )
+          .join('')}
+      </tr>
+    `;
+
+    const rows = [
+      ['Category', (p) => p.categoryLabel],
+      ['Daily rate', (p) => `${formatInr(p.dailyRate)} / day`],
+      ['Buyout price', (p) => formatInr(p.buyPrice)],
+      ['Condition', (p) => p.condition],
+      ['Highlights', (p) => p.shortSpec],
+      ['Owner', (p) => `${p.owner} · ${p.rating}`],
+      ['Location', (p) => p.location],
+    ];
+
+    tbody.innerHTML = rows
+      .map(
+        ([label, fn]) => `
+        <tr>
+          <td><strong>${escapeHtml(label)}</strong></td>
+          ${selected.map((p) => `<td>${escapeHtml(fn(p))}</td>`).join('')}
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  slots.forEach((sel) => {
+    if (!sel) return;
+    sel.addEventListener('change', () => {
+      saveCompareIds(slots.map((s) => s?.value || ''));
+      renderTable();
+    });
+  });
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      saveCompareIds([]);
+      renderSelects();
+    });
+  }
+
+  renderSelects();
+  syncProductsFromBackend().then((fresh) => {
+    catalog = fresh;
+    renderSelects();
+  });
+}
+
+// 11. Rental Cart & Checkout Page
+function initCartPage() {
+  const listEl = document.getElementById('cart-items-list');
+  if (!listEl) return;
+
+  const emptyEl = document.getElementById('cart-empty');
+  const clearBtn = document.getElementById('clear-cart-btn');
+  const startDateInput = document.getElementById('cart-start-date');
+  const returnNoteEl = document.getElementById('cart-return-note');
+  const handoffSelect = document.getElementById('cart-handoff');
+  const promoForm = document.getElementById('cart-promo-form');
+  const promoInput = document.getElementById('cart-promo-input');
+  const promoMsg = document.getElementById('cart-promo-msg');
+  const walletWrap = document.getElementById('cart-wallet-wrap');
+  const walletCheckbox = document.getElementById('cart-use-wallet');
+  const walletLabel = document.getElementById('cart-wallet-label');
+  const walletRow = document.getElementById('cart-wallet-row');
+  const walletDiscountEl = document.getElementById('cart-wallet-discount');
+  const subtotalEl = document.getElementById('cart-subtotal');
+  const deliveryEl = document.getElementById('cart-delivery');
+  const discountEl = document.getElementById('cart-discount');
+  const depositEl = document.getElementById('cart-deposit');
+  const totalEl = document.getElementById('cart-total');
+  const checkoutBtn = document.getElementById('checkout-btn');
+  const statusEl = document.getElementById('checkout-status');
+  const errEl = document.getElementById('checkout-error');
+
+  let appliedPromo = '';
+
+  if (startDateInput && !startDateInput.value) {
+    startDateInput.value = new Date().toISOString().slice(0, 10);
+  }
+
+  function renderCart() {
+    const items = getCart();
+    const session = getSession();
+    const walletBalance = session ? Number(session.wallet_balance || 0) : 0;
+
+    if (walletWrap && walletLabel) {
+      walletWrap.hidden = !session || walletBalance <= 0;
+      walletLabel.textContent = `Apply RentIT Wallet credits (${formatInr(walletBalance)} available)`;
+    }
+
+    if (items.length === 0) {
+      listEl.innerHTML = '';
+      if (emptyEl) emptyEl.hidden = false;
+      if (clearBtn) clearBtn.hidden = true;
+      if (checkoutBtn) checkoutBtn.disabled = true;
+      if (subtotalEl) subtotalEl.textContent = '₹0';
+      if (deliveryEl) deliveryEl.textContent = '₹0';
+      if (discountEl) discountEl.textContent = '-₹0';
+      if (depositEl) depositEl.textContent = '₹0';
+      if (walletRow) walletRow.hidden = true;
+      if (totalEl) totalEl.textContent = '₹0';
+      if (returnNoteEl) returnNoteEl.textContent = '';
+      return;
+    }
+
+    if (emptyEl) emptyEl.hidden = true;
+    if (clearBtn) clearBtn.hidden = false;
+    if (checkoutBtn) checkoutBtn.disabled = false;
+
+    let subtotal = 0;
+    let deposit = 0;
+    let maxDays = 0;
+
+    listEl.innerHTML = items
+      .map((item, idx) => {
+        const isBuy = item.mode === 'buy';
+        const line = isBuy ? Number(item.buyPrice || 0) : Number(item.dailyRate || 0) * Number(item.days || 1);
+        subtotal += line;
+        if (!isBuy) {
+          deposit += 1000;
+          maxDays = Math.max(maxDays, Number(item.days || 1));
+        }
+        return `
+          <div class="account-item-row" style="flex-wrap: wrap; gap: 12px">
+            <div style="display:flex;align-items:center;gap:12px">
+              <img src="${escapeHtml(sanitizeUrl(item.image))}" alt="${escapeHtml(item.name)}" style="width:60px;height:46px;object-fit:cover;border-radius:8px;border:1px solid var(--border-nav)" />
+              <div>
+                <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+                <div class="account-item-row__meta">${escapeHtml(isBuy ? 'Purchase' : `${formatInr(item.dailyRate)} / day`)}</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <select class="form-input" style="width:auto;padding:6px 10px" data-cart-mode="${idx}">
+                <option value="rent" ${isBuy ? '' : 'selected'}>Rent</option>
+                <option value="buy" ${isBuy ? 'selected' : ''}>Buy</option>
+              </select>
+              ${isBuy ? '' : `<input type="number" min="1" max="30" value="${escapeHtml(item.days)}" class="cart-mini-input" data-cart-days="${idx}" aria-label="Rental days" />`}
+              <strong>${escapeHtml(formatInr(line))}</strong>
+              <button type="button" class="btn-outline-sm" data-cart-remove="${idx}">Remove</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-cart-mode]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const next = getCart();
+        const i = Number(sel.dataset.cartMode);
+        if (next[i]) next[i].mode = sel.value === 'buy' ? 'buy' : 'rent';
+        saveCart(next);
+        renderCart();
+      });
+    });
+
+    listEl.querySelectorAll('[data-cart-days]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const next = getCart();
+        const i = Number(inp.dataset.cartDays);
+        if (next[i]) next[i].days = Math.max(1, Math.min(30, Math.round(Number(inp.value) || 1)));
+        saveCart(next);
+        renderCart();
+      });
+    });
+
+    listEl.querySelectorAll('[data-cart-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = getCart();
+        next.splice(Number(btn.dataset.cartRemove), 1);
+        saveCart(next);
+        renderCart();
+      });
+    });
+
+    if (returnNoteEl && startDateInput?.value && maxDays > 0) {
+      const start = new Date(`${startDateInput.value}T00:00:00`);
+      start.setDate(start.getDate() + maxDays);
+      returnNoteEl.textContent = `Estimated return by ${start.toLocaleDateString('en-IN')}`;
+    } else if (returnNoteEl) {
+      returnNoteEl.textContent = '';
+    }
+
+    const delivery = handoffSelect?.value === 'delivery' ? 150 : 0;
+    const rate = PROMO_RATES[appliedPromo] || 0;
+    const discount = Math.round(subtotal * rate);
+    const beforeWallet = Math.max(0, subtotal + delivery - discount);
+    const walletApplied = walletCheckbox?.checked && walletBalance > 0 ? Math.min(walletBalance, beforeWallet) : 0;
+    const total = Math.max(0, beforeWallet - walletApplied + deposit);
+
+    if (subtotalEl) subtotalEl.textContent = formatInr(subtotal);
+    if (deliveryEl) deliveryEl.textContent = formatInr(delivery);
+    if (discountEl) discountEl.textContent = `-${formatInr(discount)}`;
+    if (depositEl) depositEl.textContent = formatInr(deposit);
+    if (walletRow && walletDiscountEl) {
+      walletRow.hidden = walletApplied <= 0;
+      walletDiscountEl.textContent = `-${formatInr(walletApplied)}`;
+    }
+    if (totalEl) totalEl.textContent = formatInr(total);
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      saveCart([]);
+      renderCart();
+    });
+  }
+  if (startDateInput) startDateInput.addEventListener('change', renderCart);
+  if (handoffSelect) handoffSelect.addEventListener('change', renderCart);
+  if (walletCheckbox) walletCheckbox.addEventListener('change', renderCart);
+
+  if (promoForm) {
+    promoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = (promoInput?.value || '').trim().toUpperCase();
+      if (PROMO_RATES[code]) {
+        appliedPromo = code;
+        if (promoMsg) {
+          promoMsg.textContent = `Applied ${code} (${Math.round(PROMO_RATES[code] * 100)}% off subtotal).`;
+          promoMsg.hidden = false;
+        }
+      } else {
+        appliedPromo = '';
+        if (promoMsg) {
+          promoMsg.textContent = 'Invalid code. Try RENT10 or WEEKEND15.';
+          promoMsg.hidden = false;
+        }
+      }
+      renderCart();
+    });
+  }
+
+  if (checkoutBtn) {
+    checkoutBtn.addEventListener('click', async () => {
+      if (statusEl) statusEl.hidden = true;
+      if (errEl) errEl.hidden = true;
+
+      if (!getSession()) {
+        if (errEl) {
+          errEl.textContent = 'Please sign in before confirming your booking.';
+          errEl.hidden = false;
+        }
+        return;
+      }
+
+      const items = getCart();
+      if (items.length === 0) return;
+
+      checkoutBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/checkout', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: items.map((i) => ({ id: i.id, mode: i.mode, days: i.days })),
+            startDate: startDateInput?.value || '',
+            handoff: handoffSelect?.value || 'pickup',
+            promoCode: appliedPromo,
+            useWallet: Boolean(walletCheckbox?.checked),
+          }),
+        });
+        const session = getSession();
+        if (session && typeof res.wallet_balance === 'number') {
+          saveSession(session.name, session.email, session.role, res.wallet_balance);
+        }
+        saveCart([]);
+        appliedPromo = '';
+        renderCart();
+        if (statusEl) {
+          statusEl.textContent = res?.message || 'Booking confirmed!';
+          statusEl.hidden = false;
+        }
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Checkout failed. Please try again.';
+          errEl.hidden = false;
+        }
+      } finally {
+        checkoutBtn.disabled = getCart().length === 0;
+      }
+    });
+  }
+
+  renderCart();
 }
 
 window.RentitStore = Object.freeze({
@@ -1345,7 +2013,15 @@ document.addEventListener('DOMContentLoaded', () => {
     syncSiteConfigFromBackend().then(applySiteConfig);
   }
   initHeaderSession();
+  initHomePage();
   initLoginPage();
+  initRegisterPage();
   initProductsPage();
   initDevicePage();
+  initListDevicePage();
+  initAccountPage();
+  initHelpPage();
+  initOffersPage();
+  initComparePage();
+  initCartPage();
 });

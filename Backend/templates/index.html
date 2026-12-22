@@ -25,12 +25,6 @@
             <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
           </a>
 
-          <nav class="site-header__nav" aria-label="Primary">
-            <a href="./products.html" class="site-header__link">browse</a>
-            <a href="#how-it-works" class="site-header__link">about us</a>
-            <a href="#browse-rental-gear" class="site-header__link">list a device</a>
-          </nav>
-
           <div class="site-header__actions">
             <a href="./products.html" class="header-cta">
               <span class="header-cta__content">
@@ -77,14 +71,14 @@
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item marketplace-nav__item--active">Home</a>
           <a href="./products.html" class="marketplace-nav__item">Devices</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My rentals</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My orders</a>
-          <a href="#browse-rental-gear" class="marketplace-nav__item">Sell a device</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>My listings</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wishlist</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Wallet</a>
-          <a href="./products.html" class="marketplace-nav__item auth-only" hidden>Notifications</a>
-          <a href="#how-it-works" class="marketplace-nav__item">Help</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
+          <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
+          <a href="./help.html" class="marketplace-nav__item">Help</a>
 
           <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
             <span class="marketplace-nav__search-icon" aria-hidden="true">
@@ -103,12 +97,12 @@
             <div class="hero-message">
               <div class="hero-badge">
                 <img src="{% static 'assets/exchange-arrows.svg' %}" alt="" width="15" height="15" />
-                <span class="hero-badge__text" data-cms="home.heroBadge">TECH RENTALS</span>
+                <span class="hero-badge__text" data-cms="home.heroBadge">Tech rentals</span>
               </div>
 
               <h1 class="hero-title">
                 <span class="hero-title__line" data-cms="home.heroTitle1">Rent the tech</span>
-                <span class="hero-title__line hero-title__line--accent" data-cms="home.heroTitle2">you need.</span>
+                <span class="hero-title__line hero-title__line--accent" data-cms="home.heroTitle2">you need</span>
               </h1>
 
               <p class="hero-subtitle" data-cms="home.heroSubtitle">
@@ -122,13 +116,11 @@
                   <img src="{% static 'assets/arrow-dark.svg' %}" alt="" width="17" height="17" />
                 </a>
 
-                <a href="./login.html" id="hero-signin-btn" class="btn-secondary">Sign in</a>
-
                 <a href="#how-it-works" class="btn-secondary">How it works</a>
               </div>
 
               <p id="hero-guest-note" class="hero-guest-note">
-                Browse without an account. Sign in to manage rentals or list a device.
+                Browse without an account. <a href="./login.html" id="hero-signin-btn" style="text-decoration: underline; color: var(--text-light)">Sign in</a> to manage rentals or list a device.
               </p>
             </div>
 
@@ -148,8 +140,8 @@
           <div class="catalog-section__inner">
             <div class="catalog-header">
               <div class="catalog-header__intro">
-                <p class="eyebrow" data-cms="home.catEyebrow">SHOP BY CATEGORY</p>
-                <h2 class="catalog-header__title" data-cms="home.catTitle">Find your next rental.</h2>
+                <p class="eyebrow" data-cms="home.catEyebrow">Shop by category</p>
+                <h2 class="catalog-header__title" data-cms="home.catTitle">Find your next rental</h2>
               </div>
 
               <a href="./products.html" class="view-all-link">
@@ -170,6 +162,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="laptops"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle0">Laptops</h3>
                     <p class="category-card__desc" data-cms="home.catDesc0">Portable setups for work and study.</p>
                   </div>
@@ -190,6 +183,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="projectors"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle1">Projectors</h3>
                     <p class="category-card__desc" data-cms="home.catDesc1">Big-screen setups for movies and presentations.</p>
                   </div>
@@ -210,6 +204,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="cameras"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle2">Cameras</h3>
                     <p class="category-card__desc" data-cms="home.catDesc2">Gear for photo and video shoots.</p>
                   </div>
@@ -230,6 +225,7 @@
                 </div>
                 <div class="category-card__details">
                   <div class="category-card__copy">
+                    <span class="category-card__count" data-cat-count="gaming-consoles"></span>
                     <h3 class="category-card__title" data-cms="home.catTitle3">Gaming consoles</h3>
                     <p class="category-card__desc" data-cms="home.catDesc3">PS5 and gear for your next game night.</p>
                   </div>
@@ -246,21 +242,24 @@
         <section class="how-section" id="how-it-works">
           <div class="how-section__inner">
             <div class="how-card">
-              <p class="eyebrow eyebrow--compact" data-cms="home.howEyebrow">HOW IT WORKS</p>
+              <p class="eyebrow eyebrow--compact" data-cms="home.howEyebrow">How it works</p>
               <div class="how-steps">
-                <div class="how-step">
+                <button type="button" class="how-step how-step--btn how-step--active" data-how-step="0">
                   <span class="how-step__num">01</span>
                   <span class="how-step__title" data-cms="home.howStep0">Choose your gear</span>
-                </div>
-                <div class="how-step">
+                </button>
+                <button type="button" class="how-step how-step--btn" data-how-step="1">
                   <span class="how-step__num">02</span>
                   <span class="how-step__title" data-cms="home.howStep1">Pick your rental dates</span>
-                </div>
-                <div class="how-step">
+                </button>
+                <button type="button" class="how-step how-step--btn" data-how-step="2">
                   <span class="how-step__num">03</span>
                   <span class="how-step__title" data-cms="home.howStep2">Use it, then return it</span>
-                </div>
+                </button>
               </div>
+              <p id="how-step-detail" class="how-step-detail">
+                Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.
+              </p>
             </div>
           </div>
         </section>

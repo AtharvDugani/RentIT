@@ -6,6 +6,7 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser, Is
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Notification
 from accounts.views import is_admin_user, is_superadmin_user
 from devices.defaults import DEFAULT_SITE_CONFIG, SEED_DEVICES, seed_default_catalog
 from .models import Category, Device, SiteConfiguration
@@ -266,15 +267,22 @@ class ProductListCreateAPIView(APIView):
 
     def post(self, request):
         if not request.user or not request.user.is_authenticated:
-            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
-        if not is_admin_user(request.user):
-            return Response({'message': 'Admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+            return Response({'message': 'Please sign in to list a device.'}, status=status.HTTP_401_UNAUTHORIZED)
 
         device = Device(owner=request.user)
         err = _apply_product_payload(device, request.data, creating=True)
         if err:
             return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+        if not is_admin_user(request.user):
+            device.status = 'ACTIVE'
         device.save()
+        Notification.objects.create(
+            user=request.user,
+            device=device,
+            title=f"{device.title}: Live listing",
+            price_text=f"₹{int(round(float(device.rental_price or 0))):,} / day",
+            status='Live listing',
+        )
         return Response(_product_to_frontend_dict(device), status=status.HTTP_201_CREATED)
 
 
@@ -284,10 +292,10 @@ class ProductDetailAPIView(APIView):
     def put(self, request, ref):
         if not request.user or not request.user.is_authenticated:
             return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
-        if not is_admin_user(request.user):
-            return Response({'message': 'Admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
-
         device = _resolve_device_by_ref(ref)
+        if not is_admin_user(request.user) and device.owner_id != request.user.user_id:
+            return Response({'message': 'Owner or admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
         err = _apply_product_payload(device, request.data, creating=False)
         if err:
             return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
@@ -297,10 +305,10 @@ class ProductDetailAPIView(APIView):
     def delete(self, request, ref):
         if not request.user or not request.user.is_authenticated:
             return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
-        if not is_admin_user(request.user):
-            return Response({'message': 'Admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
-
         device = _resolve_device_by_ref(ref)
+        if not is_admin_user(request.user) and device.owner_id != request.user.user_id:
+            return Response({'message': 'Owner or admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
         try:
             device.delete()
         except ProtectedError:

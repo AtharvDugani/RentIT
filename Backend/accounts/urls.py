@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    AccountActivityAPIView,
     AdminMeAPIView,
     AdminUserRoleAPIView,
     AdminUsersAPIView,
@@ -9,18 +10,24 @@ from .views import (
     ForgotPasswordAPIView,
     MeAPIView,
     UserRegistrationAPIView,
+    WishlistAPIView,
 )
 
 urlpatterns = [
     path('register', UserRegistrationAPIView.as_view(), name='register-no-slash'),
     path('register/', UserRegistrationAPIView.as_view(), name='register'),
     path('auth/register', UserRegistrationAPIView.as_view(), name='auth-register'),
+    path('auth/register/', UserRegistrationAPIView.as_view(), name='auth-register-slash'),
     path('me/', MeAPIView.as_view(), name='account-me'),
     path('auth/login', AuthLoginAPIView.as_view(), name='auth-login'),
     path('auth/login/', AuthLoginAPIView.as_view(), name='auth-login-slash'),
     path('auth/logout', AuthLogoutAPIView.as_view(), name='auth-logout'),
     path('auth/logout/', AuthLogoutAPIView.as_view(), name='auth-logout-slash'),
     path('auth/me', MeAPIView.as_view(), name='auth-me'),
+    path('account/activity', AccountActivityAPIView.as_view(), name='account-activity'),
+    path('account/activity/', AccountActivityAPIView.as_view(), name='account-activity-slash'),
+    path('account/wishlist', WishlistAPIView.as_view(), name='account-wishlist'),
+    path('account/wishlist/', WishlistAPIView.as_view(), name='account-wishlist-slash'),
     path('admin/me', AdminMeAPIView.as_view(), name='admin-me'),
     path('admin/me/', AdminMeAPIView.as_view(), name='admin-me-slash'),
     path('admin/users', AdminUsersAPIView.as_view(), name='admin-users'),

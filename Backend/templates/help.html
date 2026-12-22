@@ -1,0 +1,193 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Help & About — rentIT</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{% static 'style.css' %}" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <!-- Header -->
+      <header class="site-header">
+        <div class="site-header__inner">
+          <a href="./index.html" class="site-logo" aria-label="rentIT home">
+            <span class="site-logo__icon-wrap">
+              <img src="{% static 'assets/logo-arrow.png' %}" alt="" class="site-logo__icon" />
+            </span>
+            <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
+          </a>
+
+          <div class="site-header__actions">
+            <a href="./products.html" class="header-cta">
+              <span class="header-cta__content">
+                <span class="header-cta__text" data-cms="brand.headerCta">Browse rentals</span>
+                <span class="header-cta__arrow-box" aria-hidden="true">
+                  <span class="header-cta__arrow-rot">
+                    <img src="{% static 'assets/header-cta-arrow.svg' %}" alt="" width="18" height="14" />
+                  </span>
+                </span>
+              </span>
+            </a>
+
+            <div class="profile-menu-wrap">
+              <button
+                type="button"
+                id="profile-menu-btn"
+                class="profile-menu-btn"
+                aria-label="Account menu"
+              >
+                <img src="{% static 'assets/account-icon.svg' %}" alt="" width="22" height="22" />
+              </button>
+
+              <div id="profile-dropdown" class="profile-dropdown" hidden>
+                <div class="profile-dropdown__header">
+                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
+                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                </div>
+                <div class="profile-dropdown__divider"></div>
+                <button
+                  type="button"
+                  id="sign-out-btn"
+                  class="profile-dropdown__item profile-dropdown__item--danger"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Marketplace Navigation -->
+      <nav class="marketplace-nav" aria-label="Marketplace">
+        <div class="marketplace-nav__inner">
+          <a href="./index.html" class="marketplace-nav__item">Home</a>
+          <a href="./products.html" class="marketplace-nav__item">Devices</a>
+          <a href="./offers.html" class="marketplace-nav__item">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
+          <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
+          <a href="./help.html" class="marketplace-nav__item marketplace-nav__item--active">Help</a>
+
+          <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
+            <span class="marketplace-nav__search-icon" aria-hidden="true">
+              <img src="{% static 'assets/search-icon.svg' %}" alt="" width="13" height="13" />
+            </span>
+            <span>Search gear</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Help & About Content -->
+      <main class="page-main">
+        <section class="page-body">
+          <div class="page-body__inner">
+            <div class="page-intro">
+              <p class="eyebrow">Help & about rentIT</p>
+              <h1 class="page-intro__title">How rentIT works</h1>
+              <p class="page-intro__subtitle">
+                Everything you need to know about renting, buying, or listing tech gear safely.
+              </p>
+            </div>
+
+            <div class="split-grid">
+              <div class="surface-card">
+                <div class="catalog-results__header" style="flex-wrap: wrap; gap: 10px">
+                  <h2 class="card-heading">Frequently asked questions</h2>
+                  <input
+                    id="faq-search"
+                    type="search"
+                    class="form-input"
+                    style="max-width: 240px"
+                    placeholder="Filter FAQs"
+                    aria-label="Filter FAQs"
+                  />
+                </div>
+                <div class="faq-list" id="faq-list">
+                  <details class="faq-item" open>
+                    <summary>How do daily rentals work?</summary>
+                    <p>
+                      Pick any laptop, camera, projector, or console, choose your dates, and pay the
+                      listed ₹ daily rate. Return the gear in clean working order when your period
+                      ends.
+                    </p>
+                  </details>
+
+                  <details class="faq-item">
+                    <summary>Can I buy a device instead of renting?</summary>
+                    <p>
+                      Yes. Every device details page includes both a daily rental rate and a direct
+                      purchase price in ₹ if you want to own it outright.
+                    </p>
+                  </details>
+
+                  <details class="faq-item">
+                    <summary>How do I list my own tech gear?</summary>
+                    <p>
+                      Open the “Sell a device” or “list a device” page, add your hardware specs and ₹
+                      pricing, and publish directly to the marketplace with 0% listing fee.
+                    </p>
+                  </details>
+
+                  <details class="faq-item">
+                    <summary>What happens if gear arrives damaged?</summary>
+                    <p>
+                      Document any issue before confirming handoff and reach out via the support form
+                      with your listing ID so we can resolve it before charges settle.
+                    </p>
+                  </details>
+                </div>
+              </div>
+
+              <aside class="surface-card surface-card--sidebar">
+                <p class="eyebrow">Support</p>
+                <h2 class="card-heading">Contact us</h2>
+                <form id="support-form" class="auth-form" novalidate>
+                  <div class="form-field">
+                    <label class="form-label" for="sup-name">Your name</label>
+                    <input id="sup-name" type="text" class="form-input" placeholder="Alex Rivera" required />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="sup-email">Email</label>
+                    <input id="sup-email" type="email" class="form-input" placeholder="example@email.com" required />
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="sup-topic">Topic</label>
+                    <select id="sup-topic" class="form-input">
+                      <option value="Rental help">Rental help</option>
+                      <option value="Listing & payouts">Listing & payouts</option>
+                      <option value="Damage or return">Damage or return</option>
+                      <option value="Account issue">Account issue</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="sup-msg">Message</label>
+                    <textarea id="sup-msg" class="form-textarea" placeholder="How can we help?" required></textarea>
+                  </div>
+
+                  <div id="support-error" class="status-banner status-banner--error" hidden></div>
+                  <div id="support-status" class="status-banner status-banner--success" hidden></div>
+
+                  <button type="submit" class="btn-neon-full">Send message</button>
+                </form>
+              </aside>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="{% static 'script.js' %}"></script>
+  </body>
+</html>

@@ -1,19 +1,3 @@
-"""
-URL configuration for config project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
 from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include, re_path
@@ -34,14 +18,22 @@ urlpatterns = [
     path('', page_view('index.html'), name='home'),
     path('index.html', page_view('index.html'), name='index-html'),
     path('login.html', page_view('login.html'), name='login-html'),
+    path('register.html', page_view('register.html'), name='register-html'),
     path('products.html', page_view('products.html'), name='products-html'),
     path('device.html', page_view('device.html'), name='device-html'),
+    path('account.html', page_view('account.html'), name='account-html'),
+    path('list-device.html', page_view('list-device.html'), name='list-device-html'),
+    path('help.html', page_view('help.html'), name='help-html'),
+    path('offers.html', page_view('offers.html'), name='offers-html'),
+    path('compare.html', page_view('compare.html'), name='compare-html'),
+    path('cart.html', page_view('cart.html'), name='cart-html'),
     path('admin.html', page_view('admin.html'), name='admin-html'),
     re_path(r'^assets/(?P<path>.*)$', serve, {'document_root': settings.BASE_DIR / 'static' / 'assets'}),
     path('admin/', admin.site.urls),
     path('api/', include('devices.urls')),
     path('api/', include('accounts.urls')),
     path('api/', include('orders.urls')),
+    path('api/', include('disputes.urls')),
     path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]
