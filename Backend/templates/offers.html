@@ -1,0 +1,139 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deals & Bundles — rentIT</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{% static 'style.css' %}" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <div class="site-header__inner">
+          <a href="./index.html" class="site-logo" aria-label="rentIT home">
+            <span class="site-logo__icon-wrap">
+              <img src="{% static 'assets/logo-arrow.png' %}" alt="" class="site-logo__icon" />
+            </span>
+            <span class="site-logo__wordmark" data-cms="brand.wordmark">rentIT</span>
+          </a>
+
+          <div class="site-header__actions">
+            <a href="./products.html" class="header-cta">
+              <span class="header-cta__content">
+                <span class="header-cta__text" data-cms="brand.headerCta">Browse rentals</span>
+                <span class="header-cta__arrow-box" aria-hidden="true">
+                  <span class="header-cta__arrow-rot">
+                    <img src="{% static 'assets/header-cta-arrow.svg' %}" alt="" width="18" height="14" />
+                  </span>
+                </span>
+              </span>
+            </a>
+
+            <div class="profile-menu-wrap">
+              <button
+                type="button"
+                id="profile-menu-btn"
+                class="profile-menu-btn"
+                aria-label="Account menu"
+              >
+                <img src="{% static 'assets/account-icon.svg' %}" alt="" width="22" height="22" />
+              </button>
+
+              <div id="profile-dropdown" class="profile-dropdown" hidden>
+                <div class="profile-dropdown__header">
+                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
+                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                </div>
+                <div class="profile-dropdown__divider"></div>
+                <button
+                  type="button"
+                  id="sign-out-btn"
+                  class="profile-dropdown__item profile-dropdown__item--danger"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <nav class="marketplace-nav" aria-label="Marketplace">
+        <div class="marketplace-nav__inner">
+          <a href="./index.html" class="marketplace-nav__item">Home</a>
+          <a href="./products.html" class="marketplace-nav__item">Devices</a>
+          <a href="./offers.html" class="marketplace-nav__item marketplace-nav__item--active">Deals</a>
+          <a href="./compare.html" class="marketplace-nav__item">Compare</a>
+          <a href="./cart.html" class="marketplace-nav__item">
+            Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
+          </a>
+          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
+          <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
+          <a href="./help.html" class="marketplace-nav__item">Help</a>
+
+          <a href="./products.html?focus=search" class="marketplace-nav__item marketplace-nav__item--search">
+            <span class="marketplace-nav__search-icon" aria-hidden="true">
+              <img src="{% static 'assets/search-icon.svg' %}" alt="" width="13" height="13" />
+            </span>
+            <span>Search gear</span>
+          </a>
+        </div>
+      </nav>
+
+      <main class="page-main">
+        <section class="page-body">
+          <div class="page-body__inner">
+            <div class="page-intro">
+              <p class="eyebrow">Curated kits & promo codes</p>
+              <h1 class="page-intro__title">Rental deals & bundles</h1>
+              <p class="page-intro__subtitle">
+                Save up to 20% when bundling gear together, or copy a promo code to apply at checkout.
+              </p>
+            </div>
+
+            <div class="promo-bar">
+              <div>
+                <p class="eyebrow" style="color: var(--accent-neon)">Active promo codes</p>
+                <p style="margin-top: 4px; font-weight: 500">
+                  Click a code to copy it for your rental cart
+                </p>
+              </div>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap">
+                <button type="button" class="promo-code-chip" data-copy-code="RENT10">
+                  RENT10 · 10% off
+                </button>
+                <button type="button" class="promo-code-chip" data-copy-code="WEEKEND15">
+                  WEEKEND15 · 15% off
+                </button>
+              </div>
+            </div>
+
+            <div class="surface-card">
+              <div class="catalog-results__header" style="flex-wrap: wrap; gap: 12px">
+                <div>
+                  <h2 class="card-heading">Bundle duration calculator</h2>
+                  <p class="body-muted-sm">Slide to preview total ₹ savings across your trip or project.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px">
+                  <input id="bundle-days-slider" type="range" min="1" max="7" value="3" />
+                  <strong id="bundle-days-label">3 days</strong>
+                </div>
+              </div>
+            </div>
+
+            <div id="bundles-grid" class="offers-grid"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="{% static 'script.js' %}"></script>
+  </body>
+</html>
