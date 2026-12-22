@@ -27,7 +27,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Very good condition',
     shortSpec: 'Full HD projector',
     owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
+    rating: '4.9 (24)',
     location: 'Brooklyn, NY',
     image: './assets/product-epson-1080.png',
     gallery: [
@@ -52,7 +52,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Like new condition',
     shortSpec: 'Full HD · 3,800 lm',
     owner: 'Jordan Lee',
-    rating: '★ 4.8 (18)',
+    rating: '4.8 (18)',
     location: 'Queens, NY',
     image: './assets/product-benq-th575.png',
     specs: [
@@ -72,7 +72,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Good condition',
     shortSpec: 'Portable Full HD',
     owner: 'Nina Patel',
-    rating: '★ 4.9 (31)',
+    rating: '4.9 (31)',
     location: 'Manhattan, NY',
     image: './assets/product-nebula-capsule.png',
     specs: [
@@ -92,7 +92,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Like new condition',
     shortSpec: '13.6″ Display · Everyday work',
     owner: 'Alex Rivera',
-    rating: '★ 5.0 (14)',
+    rating: '5.0 (14)',
     location: 'Brooklyn, NY',
     image: './assets/product-macbook-air.png',
     specs: [
@@ -112,7 +112,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Very good condition',
     shortSpec: '14″ Display · Business',
     owner: 'Taylor Kim',
-    rating: '★ 4.7 (11)',
+    rating: '4.7 (11)',
     location: 'Jersey City, NJ',
     image: './assets/product-thinkpad-x1.png',
     specs: [
@@ -132,7 +132,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Like new condition',
     shortSpec: '14″ OLED · Gaming',
     owner: 'Samir Rao',
-    rating: '★ 4.9 (22)',
+    rating: '4.9 (22)',
     location: 'Manhattan, NY',
     image: './assets/product-rog-g14.png',
     specs: [
@@ -152,7 +152,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Very good condition',
     shortSpec: 'Full frame · 33 MP',
     owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
+    rating: '4.9 (24)',
     location: 'Brooklyn, NY',
     image: './assets/product-sony-a7iv.png',
     specs: [
@@ -172,7 +172,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Like new condition',
     shortSpec: 'Full frame · 24.2 MP',
     owner: 'Elena Brooks',
-    rating: '★ 4.9 (19)',
+    rating: '4.9 (19)',
     location: 'Astoria, NY',
     image: './assets/product-canon-r6.png',
     specs: [
@@ -192,7 +192,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Very good condition',
     shortSpec: 'APS-C · 40.2 MP',
     owner: 'Nina Patel',
-    rating: '★ 4.9 (31)',
+    rating: '4.9 (31)',
     location: 'Hoboken, NJ',
     image: './assets/product-fujifilm-xt5.png',
     specs: [
@@ -212,7 +212,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Very good condition',
     shortSpec: 'TV · 825 GB',
     owner: 'Marcus Vance',
-    rating: '★ 4.8 (27)',
+    rating: '4.8 (27)',
     location: 'Brooklyn, NY',
     image: './assets/product-ps5.png',
     specs: [
@@ -232,7 +232,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Good condition',
     shortSpec: 'TV · 1 TB',
     owner: 'Jordan Lee',
-    rating: '★ 4.8 (18)',
+    rating: '4.8 (18)',
     location: 'Manhattan, NY',
     image: './assets/product-xbox-x.png',
     specs: [
@@ -252,7 +252,7 @@ const DEFAULT_PRODUCTS = [
     condition: 'Like new condition',
     shortSpec: 'Hybrid · 64 GB',
     owner: 'Maya Chen',
-    rating: '★ 4.9 (24)',
+    rating: '4.9 (24)',
     location: 'Brooklyn, NY',
     image: './assets/product-switch-oled.png',
     specs: [
@@ -272,15 +272,15 @@ const DEFAULT_SITE_CONFIG = {
     headerCta: 'Browse rentals',
   },
   home: {
-    heroBadge: 'TECH RENTALS',
+    heroBadge: 'Tech rentals',
     heroTitle1: 'Rent the tech',
-    heroTitle2: 'you need.',
+    heroTitle2: 'you need',
     heroSubtitle:
       'A laptop for work, a camera for your next shoot, or a PS5 for game night. Get the gear without buying it outright.',
     heroImage: './assets/hero-gear.png',
     guestNote: 'Browse without an account. Sign in to manage rentals or list a device.',
-    catEyebrow: 'SHOP BY CATEGORY',
-    catTitle: 'Find your next rental.',
+    catEyebrow: 'Shop by category',
+    catTitle: 'Find your next rental',
     viewAllLabel: 'View all gear',
     catTitle0: 'Laptops',
     catDesc0: 'Portable setups for work and study.',
@@ -294,7 +294,7 @@ const DEFAULT_SITE_CONFIG = {
     catTitle3: 'Gaming consoles',
     catDesc3: 'PS5 and gear for your next game night.',
     catImg3: './assets/category-consoles.png',
-    howEyebrow: 'HOW IT WORKS',
+    howEyebrow: 'How it works',
     howStep0: 'Choose your gear',
     howStep1: 'Pick your rental dates',
     howStep2: 'Use it, then return it',
@@ -303,17 +303,17 @@ const DEFAULT_SITE_CONFIG = {
     closingCta: 'Browse rentals',
   },
   productsPage: {
-    eyebrow: 'MARKETPLACE / SEARCH',
+    eyebrow: 'Marketplace / Search',
     title: 'Products',
     subtitle: 'Browse projectors, laptops, cameras, and gaming consoles.',
     searchPlaceholder: 'Search by device or brand',
   },
   loginPage: {
-    showcaseEyebrow: 'THE RELAY RENTAL COLLECTION',
+    showcaseEyebrow: 'RentIT collection',
     showcaseTitle: 'Laptops, cameras, and gaming consoles',
-    cardEyebrow: 'YOUR RENTIT ACCOUNT',
-    cardTitle: 'Welcome Back',
-    cardSubtitle: 'Sign in to manage your rentals.',
+    cardEyebrow: 'Your rentIT account',
+    cardTitle: 'Sign in to rentIT',
+    cardSubtitle: 'Sign in to manage your rentals',
   },
 };
 
@@ -426,7 +426,7 @@ function normalizeProduct(raw) {
     condition: String(raw.condition ?? 'Very good condition').trim() || 'Very good condition',
     shortSpec: String(raw.shortSpec ?? '').trim() || CATEGORY_LABELS[category],
     owner: String(raw.owner ?? 'RentIT Verified').trim() || 'RentIT Verified',
-    rating: String(raw.rating ?? '★ 5.0 (1)').trim() || '★ 5.0 (1)',
+    rating: String(raw.rating ?? '5.0 (1)').trim() || '5.0 (1)',
     location: String(raw.location ?? 'India').trim() || 'India',
     image,
     gallery,
@@ -616,7 +616,7 @@ function applySiteConfig(config) {
   }
 
   const guestNoteEl = document.getElementById('hero-guest-note');
-  if (guestNoteEl && !getSession()) {
+  if (guestNoteEl && !getSession() && safeConfig.home.guestNote !== DEFAULT_SITE_CONFIG.home.guestNote) {
     guestNoteEl.textContent = safeConfig.home.guestNote;
   }
 }
@@ -646,13 +646,44 @@ function initHeaderSession() {
     }
   }
 
+  if (session && dropdown && !dropdown.querySelector('[data-dropdown-nav]')) {
+    const divider = dropdown.querySelector('.profile-dropdown__divider');
+    const navItems = [
+      ['./account.html?tab=rentals', 'My rentals & orders'],
+      ['./account.html?tab=wishlist', 'Wishlist'],
+      ['./account.html?tab=wallet', 'Wallet'],
+    ];
+    navItems.forEach(([href, label]) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.className = 'profile-dropdown__item';
+      a.setAttribute('data-dropdown-nav', 'true');
+      a.textContent = label;
+      if (divider) {
+        dropdown.insertBefore(a, divider.nextSibling);
+      } else {
+        dropdown.appendChild(a);
+      }
+    });
+  }
+
   if (profileBtn && profileBtn.tagName === 'BUTTON') {
-    profileBtn.addEventListener('click', () => {
+    profileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (!getSession()) {
         window.location.href = './login.html';
         return;
       }
       if (dropdown) dropdown.hidden = !dropdown.hidden;
+    });
+    document.addEventListener('click', (e) => {
+      const wrap = profileBtn.closest('.profile-menu-wrap');
+      if (dropdown && !dropdown.hidden && wrap && !wrap.contains(e.target)) {
+        dropdown.hidden = true;
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dropdown && !dropdown.hidden) dropdown.hidden = true;
     });
   }
 
@@ -667,6 +698,160 @@ function initHeaderSession() {
       }
       clearSession();
       window.location.reload();
+    });
+  }
+
+  initMobileDrawer();
+  updateCartBadge();
+}
+
+const CART_KEY = 'rentit_cart_v1';
+const COMPARE_KEY = 'rentit_compare_v1';
+const WALLET_KEY = 'rentit_wallet_v1';
+
+let siteToastTimer = null;
+function showSiteToast(message) {
+  let toast = document.getElementById('site-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'site-toast';
+    toast.className = 'site-toast';
+    toast.setAttribute('role', 'status');
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(siteToastTimer);
+  siteToastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 2400);
+}
+
+function getCart() {
+  const parsed = safeJsonParse(safeStorageGet(CART_KEY), null);
+  return Array.isArray(parsed)
+    ? parsed.filter((item) => item && typeof item.id === 'string')
+    : [];
+}
+
+function saveCart(items) {
+  safeStorageSet(CART_KEY, items);
+  updateCartBadge();
+}
+
+function addToCart(productId, mode = 'rent', days = 3) {
+  const list = getCart();
+  const safeDays = Math.max(1, Math.min(30, Math.round(Number(days) || 3)));
+  const existing = list.find((item) => item.id === productId && item.mode === mode);
+  if (existing) {
+    if (mode === 'rent') existing.days = Math.min(30, existing.days + safeDays);
+  } else {
+    list.push({ id: productId, mode: mode === 'buy' ? 'buy' : 'rent', days: safeDays });
+  }
+  saveCart(list);
+}
+
+function updateCartBadge() {
+  const count = getCart().length;
+  document.querySelectorAll('#nav-cart-badge').forEach((badge) => {
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+  });
+}
+
+function getCompareIds() {
+  const parsed = safeJsonParse(safeStorageGet(COMPARE_KEY), null);
+  return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string').slice(0, 3) : [];
+}
+
+function toggleCompareId(productId) {
+  const ids = getCompareIds();
+  const idx = ids.indexOf(productId);
+  if (idx >= 0) {
+    ids.splice(idx, 1);
+    safeStorageSet(COMPARE_KEY, ids);
+    return { added: false, ids };
+  }
+  if (ids.length >= 3) ids.shift();
+  ids.push(productId);
+  safeStorageSet(COMPARE_KEY, ids);
+  return { added: true, ids };
+}
+
+function initMobileDrawer() {
+  const header = document.querySelector('.site-header');
+  const actions = document.querySelector('.site-header__actions');
+  if (!header || !actions || document.getElementById('mobile-menu-btn')) return;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'mobile-menu-btn';
+  btn.className = 'mobile-menu-btn';
+  btn.setAttribute('aria-label', 'Toggle navigation menu');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML =
+    '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+  const drawer = document.createElement('nav');
+  drawer.id = 'mobile-drawer';
+  drawer.className = 'mobile-drawer';
+  drawer.setAttribute('aria-label', 'Mobile navigation');
+  drawer.hidden = true;
+
+  const links = [
+    ['./index.html', 'Home'],
+    ['./products.html', 'Browse devices'],
+    ['./offers.html', 'Deals & bundles'],
+    ['./compare.html', 'Compare devices'],
+    ['./cart.html', 'Rental cart'],
+    ['./list-device.html', 'List a device'],
+    ...(getSession() ? [['./account.html', 'My account']] : []),
+    ['./help.html', 'Help & about us'],
+  ];
+  links.forEach(([href, label]) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.className = 'mobile-drawer__link';
+    a.textContent = label;
+    drawer.appendChild(a);
+  });
+
+  actions.appendChild(btn);
+  header.appendChild(drawer);
+
+  btn.addEventListener('click', () => {
+    const nextOpen = drawer.hidden;
+    drawer.hidden = !nextOpen;
+    btn.setAttribute('aria-expanded', String(nextOpen));
+  });
+}
+
+function initHomePage() {
+  const stepButtons = document.querySelectorAll('[data-how-step]');
+  const detailEl = document.getElementById('how-step-detail');
+  const countEls = document.querySelectorAll('[data-cat-count]');
+
+  if (countEls.length > 0) {
+    const catalog = getProducts(false);
+    countEls.forEach((el) => {
+      const cat = el.dataset.catCount;
+      const count = catalog.filter((p) => p.category === cat).length;
+      el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
+    });
+  }
+
+  if (stepButtons.length > 0 && detailEl) {
+    const STEP_DETAILS = [
+      'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.',
+      'Select your start date and rental duration (1–30 days) or save up to 20% with curated multi-device bundles on Deals.',
+      'Pick up locally or choose courier delivery, use the verified gear, and return it smoothly when your booking ends.',
+    ];
+    stepButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.howStep);
+        stepButtons.forEach((b) => b.classList.toggle('how-step--active', b === btn));
+        detailEl.textContent = STEP_DETAILS[idx] || STEP_DETAILS[0];
+      });
     });
   }
 }
