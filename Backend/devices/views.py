@@ -1,0 +1,270 @@
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+import uuid
+from PIL import Image, UnidentifiedImageError
+from django.conf import settings
+from django.db.models import ProtectedError, Q
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser, IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import Notification
+from accounts.views import is_admin_user, is_superadmin_user
+from devices.defaults import DEFAULT_SITE_CONFIG, SEED_DEVICES, seed_default_catalog
+from orders.models import Order
+from .models import Bundle, Category, Device, SiteConfiguration
+from .pricing import (
+    DEFAULT_MAX_DAYS,
+    DEFAULT_MIN_DAYS,
+    calculate_recommended_pricing,
+    calculate_rental_quote,
+)
+from .serializers import CategorySerializer, DeviceSerializer
+
+CATEGORY_SLUG_TO_NAME = {
+    'laptops': 'Laptops',
+    'projectors': 'Projectors',
+    'cameras': 'Cameras',
+    'gaming-consoles': 'Gaming Consoles',
+}
+
+CATEGORY_FALLBACK_IMAGES = {
+    'laptops': './assets/category-laptops.png',
+    'projectors': './assets/product-epson-1080.png',
+    'cameras': './assets/category-cameras.png',
+    'gaming-consoles': './assets/category-consoles.png',
+}
+
+CATEGORY_COMPARE_SCHEMA = {
+    'laptops': [
+        ('processor', 'Processor'),
+        ('ram', 'RAM'),
+        ('storage', 'Storage'),
+        ('gpu', 'GPU'),
+        ('screen_size', 'Screen size'),
+    ],
+    'projectors': [
+        ('resolution', 'Resolution'),
+        ('brightness', 'Brightness'),
+        ('projection_tech', 'Projection tech'),
+        ('connectivity', 'Connectivity'),
+        ('throw_portability', 'Throw / portability'),
+    ],
+    'cameras': [
+        ('sensor', 'Sensor'),
+        ('megapixels', 'Resolution'),
+        ('lens_mount', 'Lens / mount'),
+        ('video', 'Video capability'),
+        ('accessories', 'Included power / media'),
+    ],
+    'gaming-consoles': [
+        ('play_style', 'Play style'),
+        ('storage', 'Storage'),
+        ('output', 'Video output'),
+        ('controllers', 'Controllers included'),
+    ],
+}
+
+ACTIVE_ORDER_STATUSES = (
+    'PENDING',
+    'APPROVED',
+    'CONFIRMED',
+    'DISPATCHED',
+    'ACTIVE',
+    'RETURN_REQUESTED',
+)
+
+COMMITTED_BOOKING_STATUSES = (
+    'APPROVED',
+    'CONFIRMED',
+    'DISPATCHED',
+    'ACTIVE',
+    'RETURN_REQUESTED',
+)
+
+MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024
+ALLOWED_IMAGE_FORMATS = {'JPEG': 'jpg', 'PNG': 'png', 'WEBP': 'webp'}
+
+
+def _condition_code_from_label(label):
+    text = (label or '').strip().lower()
+    if 'like' in text:
+        return 'LIKE_NEW'
+    if 'very' in text:
+        return 'VERY_GOOD'
+    if 'fair' in text:
+        return 'FAIR'
+    if 'new' in text:
+        return 'NEW'
+    return 'GOOD'
+
+
+def _product_to_frontend_dict(device):
+    cat_name = device.category.category_name
+    cat_slug = cat_name.strip().lower().replace(' ', '-')
+    image = device.image_url or CATEGORY_FALLBACK_IMAGES.get(cat_slug, './assets/hero-gear.png')
+    gallery = device.gallery if isinstance(device.gallery, list) and device.gallery else [image]
+    specs = device.specs if isinstance(device.specs, list) else []
+    spec_details = device.spec_details if isinstance(device.spec_details, dict) else {}
+
+    buy_price = float(device.sale_price or 0)
+    orig_price = float(device.original_price or buy_price or 0)
+    rec = calculate_recommended_pricing(
+        market_value=orig_price or (float(device.rental_price or 100) * 120),
+        category_slug=cat_slug,
+        condition=device.device_condition,
+        age_months=getattr(device, 'age_months', 6),
+    )
+    quote_15 = calculate_rental_quote(device, 15)
+    quote_30 = calculate_rental_quote(device, 30)
+
+    is_committed = Order.objects.filter(
+        device=device,
+        status__in=COMMITTED_BOOKING_STATUSES,
+    ).exists() or Order.objects.filter(
+        device=device,
+        order_type='SALE',
+        status='COMPLETED',
+    ).exists()
+
+    return {
+        'id': device.slug or str(device.device_id),
+        'device_id': device.device_id,
+        'name': device.title,
+        'category': cat_slug,
+        'categoryLabel': cat_name.upper(),
+        'dailyRate': int(round(float(device.rental_price or rec['recommended_daily']))),
+        'rate15Day': quote_15['rental_charge'],
+        'monthlyRate': quote_30['rental_charge'],
+        'originalPrice': int(round(orig_price)),
+        'buyPrice': int(round(buy_price)),
+        'securityDeposit': int(round(float(device.security_deposit or rec['security_deposit']))),
+        'ageMonths': int(getattr(device, 'age_months', 6)),
+        'condition': device.condition_display or f"{device.get_device_condition_display()} condition",
+        'shortSpec': device.description,
+        'owner': device.owner_display or device.owner.name,
+        'ownerId': device.owner_id,
+        'rating': device.owner_rating or '★ 5.0 (1)',
+        'location': device.location or device.owner.address or 'India',
+        'image': image,
+        'gallery': gallery,
+        'specs': specs,
+        'specDetails': spec_details,
+        'notes': device.condition_description or '',
+        'published': device.status == 'ACTIVE',
+        'available': (device.status == 'ACTIVE') and (not is_committed),
+        'status': device.status,
+    }
+
+
+def _resolve_device_by_ref(ref):
+    ref_str = str(ref).strip()
+    device = Device.objects.select_related('category', 'owner').filter(slug=ref_str).exclude(status='DELETED').first()
+    if device:
+        return device
+    if ref_str.isdigit():
+        return get_object_or_404(
+            Device.objects.select_related('category', 'owner').exclude(status='DELETED'),
+            pk=int(ref_str),
+        )
+    return get_object_or_404(
+        Device.objects.select_related('category', 'owner').exclude(status='DELETED'),
+        slug=ref_str,
+    )
+
+
+def _delete_device_safely(device):
+    """
+    Remove a single device listing while preserving its Category and respecting active bookings.
+    - Rejects deletion if there are ongoing/pending orders.
+    - Soft-deletes (status='DELETED') if historical completed/cancelled orders reference this device.
+    - Hard-deletes only the Device row when no orders exist. Never deletes Category.
+    """
+    if Order.objects.filter(device=device, status__in=ACTIVE_ORDER_STATUSES).exists():
+        return False, (
+            'Cannot delete this listing because it currently has active rentals or pending booking requests.',
+            status.HTTP_409_CONFLICT,
+        )
+
+    if Order.objects.filter(device=device).exists():
+        device.status = 'DELETED'
+        device.save(update_fields=['status'])
+        return True, ('Listing removed from marketplace (archived for past order records).', status.HTTP_200_OK)
+
+    try:
+        device.delete()
+    except ProtectedError:
+        device.status = 'DELETED'
+        device.save(update_fields=['status'])
+    return True, ('Device listing deleted successfully. Category remains intact.', status.HTTP_200_OK)
+
+
+def _apply_product_payload(device, data, creating=False, require_gallery_min=False):
+    name = (data.get('name') or '').strip()
+    slug = (data.get('id') or '').strip().lower()
+    if not name or not slug:
+        return 'Product name and valid URL slug ID are required.'
+
+    if creating and Device.objects.filter(slug=slug).exists():
+        return f'A product with ID "{slug}" already exists.'
+
+    cat_slug = (data.get('category') or 'laptops').strip().lower()
+    cat_name = CATEGORY_SLUG_TO_NAME.get(cat_slug, 'Laptops')
+    category, _ = Category.objects.get_or_create(category_name=cat_name)
+
+    try:
+        daily_rate = Decimal(str(data.get('dailyRate', 0)))
+        buy_price = Decimal(str(data.get('buyPrice', 0) or 0))
+        original_price = Decimal(str(data.get('originalPrice', 0) or buy_price or 0))
+        age_months = int(data.get('ageMonths', 6) or 6)
+    except (InvalidOperation, TypeError, ValueError):
+        return 'Invalid pricing or device age values.'
+
+    if daily_rate < 1 or buy_price < 0 or original_price < 0 or age_months < 0:
+        return 'Daily rental rate must be at least ₹1 and prices/age cannot be negative.'
+
+    condition_text = (data.get('condition') or 'Very good condition').strip()
+    cond_code = _condition_code_from_label(condition_text)
+    market_val = float(original_price or buy_price or (daily_rate * 120))
+    pricing_check = calculate_recommended_pricing(
+        market_value=market_val,
+        category_slug=cat_slug,
+        condition=cond_code,
+        age_months=age_months,
+        proposed_daily_rate=float(daily_rate),
+    )
+    if pricing_check['is_unreasonable']:
+        return pricing_check['warning']
+
+    raw_gallery = data.get('gallery')
+    gallery = [str(g).strip() for g in raw_gallery if str(g).strip()] if isinstance(raw_gallery, list) else []
+
+    if require_gallery_min and len(gallery) < 3:
+        return 'Upload at least 3 clear product images (front view, back view, and additional angle/details).'
+
+    image = (data.get('image') or '').strip() or (gallery[0] if gallery else CATEGORY_FALLBACK_IMAGES.get(cat_slug, './assets/hero-gear.png'))
+    if not gallery:
+        gallery = [image]
+
+    raw_specs = data.get('specs')
+    specs = [
+        [str(pair[0]).strip(), str(pair[1]).strip()]
+        for pair in (raw_specs if isinstance(raw_specs, list) else [])
+        if isinstance(pair, list) and len(pair) >= 2 and str(pair[0]).strip() and str(pair[1]).strip()
+    ]
+
+    raw_spec_details = data.get('specDetails')
+    spec_details = {}
+    if isinstance(raw_spec_details, dict):
+        spec_details = {
+            str(k).strip(): str(v).strip()
+            for k, v in raw_spec_details.items()
+            if str(k).strip() and str(v).strip()
+        }
+    elif specs:
+        for k, v in specs:
+            spec_details[k.lower().replace(' ', '_')] = v
+
