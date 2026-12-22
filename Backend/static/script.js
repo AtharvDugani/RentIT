@@ -1038,3 +1038,263 @@ function applySiteConfig(config) {
   const shell = document.querySelector('.page-shell');
   if (shell) {
     let notice = document.getElementById('site-maintenance-notice');
+    if (safeConfig.maintenanceMode) {
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'site-maintenance-notice';
+        notice.className = 'site-notice';
+        notice.setAttribute('role', 'status');
+        shell.prepend(notice);
+      }
+      notice.textContent = safeConfig.maintenanceMessage;
+    } else if (notice) {
+      notice.remove();
+    }
+  }
+
+  const isSignupOpen = Boolean(document.getElementById('signup-form') && !document.getElementById('signup-form').hidden);
+  document.querySelectorAll('[data-cms]').forEach((el) => {
+    const path = el.dataset.cms || '';
+    if (isSignupOpen && (path === 'loginPage.cardTitle' || path === 'loginPage.cardSubtitle')) return;
+    const [section, key] = path.split('.');
+    if (section && key && safeConfig[section] && typeof safeConfig[section][key] === 'string') {
+      el.textContent = safeConfig[section][key];
+    }
+  });
+
+  document.querySelectorAll('[data-cms-img]').forEach((img) => {
+    const path = img.dataset.cmsImg || '';
+    const [section, key] = path.split('.');
+    if (section && key && safeConfig[section] && typeof safeConfig[section][key] === 'string') {
+      img.src = sanitizeUrl(safeConfig[section][key], img.getAttribute('src') || './assets/hero-gear.png');
+    }
+  });
+
+  const searchInput = document.getElementById('product-search');
+  if (searchInput && safeConfig.productsPage.searchPlaceholder) {
+    searchInput.placeholder = safeConfig.productsPage.searchPlaceholder;
+  }
+}
+
+let siteToastTimer = null;
+function showSiteToast(message) {
+  let toast = document.getElementById('site-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'site-toast';
+    toast.className = 'site-toast';
+    toast.setAttribute('role', 'status');
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(siteToastTimer);
+  siteToastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 2800);
+}
+
+function attachImgFallback(img, fallback = './assets/hero-gear.png') {
+  if (!img) return;
+  img.addEventListener(
+    'error',
+    () => {
+      if (img.dataset.fallbackApplied) return;
+      img.dataset.fallbackApplied = '1';
+      img.src = fallback;
+    },
+    { once: true }
+  );
+}
+
+// Date Utilities (Delivery-driven rental policy: min 15d, max 180d)
+function getEstimatedDeliveryDateStr() {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + ESTIMATED_DISPATCH_LEAD_DAYS);
+  return dt.toISOString().slice(0, 10);
+}
+
+function addDaysToIso(isoDate, days) {
+  const dt = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return getEstimatedDeliveryDateStr();
+  dt.setDate(dt.getDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function diffDaysBetweenIso(startIso, endIso) {
+  const s = new Date(`${startIso}T00:00:00`);
+  const e = new Date(`${endIso}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return DEFAULT_MIN_DAYS;
+  return Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+// Authentication-dependent Header, Dropdown, Mobile Drawer & Bottom Footer Navigation
+function renderFooterContent(footer) {
+  const session = getSession();
+  const isAdmin = Boolean(session && isAdminRole(session.role));
+  const accountLinksHtml = session
+    ? `
+      ${isAdmin ? '<a href="./admin.html" class="site-footer__link" style="color:var(--accent-neon)">Admin Console</a>' : ''}
+      <a href="./account.html?tab=dashboard" class="site-footer__link">Dashboard (${escapeHtml(session.name)})</a>
+      <a href="./account.html?tab=rentals" class="site-footer__link">My rentals</a>
+      <a href="./account.html?tab=listings" class="site-footer__link">My listings</a>
+      <a href="./account.html?tab=messages" class="site-footer__link">Messages / Chat</a>
+      <a href="./account.html?tab=profile" class="site-footer__link">Profile settings</a>
+      <button type="button" class="site-footer__link" data-footer-signout="1" style="text-align:left">Sign out</button>
+    `
+    : `
+      <a href="./login.html" class="site-footer__link">Sign in</a>
+      <a href="./register.html" class="site-footer__link">Get started</a>
+      <a href="./help.html" class="site-footer__link">Help &amp; FAQs</a>
+    `;
+
+  footer.innerHTML = `
+    <div class="site-footer__inner">
+      <div class="site-footer__brand">
+        <a href="./index.html" class="site-footer__wordmark">rentIT</a>
+        <p class="site-footer__tagline">
+          Peer-to-peer tech rentals and resale across laptops, cameras, projectors, and consoles.
+        </p>
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">Marketplace &amp; Balance</span>
+        <a href="./products.html" class="site-footer__link">Browse devices</a>
+        <a href="./offers.html" class="site-footer__link">Setup bundles</a>
+        <a href="./compare.html" class="site-footer__link">Compare devices</a>
+        <a href="./cart.html" class="site-footer__link">Rental cart</a>
+        <a href="./list-device.html" class="site-footer__link">Sell a device</a>
+        ${session ? '<a href="./account.html?tab=wallet" class="site-footer__link">Wallet balance</a>' : ''}
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">${session ? 'Profile &amp; Admin' : 'Get Started'}</span>
+        ${accountLinksHtml}
+      </div>
+    </div>
+    <div class="site-footer__bottom">
+      <span>rentIT Marketplace · Prices in INR (₹) · Min 15d – Max 6m rentals</span>
+      <span><a href="./help.html" style="text-decoration:underline">Help &amp; Support</a></span>
+    </div>
+  `;
+
+  footer.querySelector('[data-footer-signout]')?.addEventListener('click', performSignOut);
+}
+
+function renderMobileDrawerLinks(drawer) {
+  if (!drawer) return;
+  const session = getSession();
+  const publicLinks = [
+    ['./index.html', 'Home'],
+    ['./products.html', 'Browse devices'],
+    ['./offers.html', 'Setup bundles'],
+    ['./compare.html', 'Compare devices'],
+    ['./cart.html', 'Rental cart'],
+    ['./list-device.html', 'Sell a device'],
+    ...(session ? [['./account.html?tab=wallet', 'Wallet']] : []),
+    ['./help.html', 'Help & about us'],
+  ];
+  const authLinks = session
+    ? [
+        ...(isAdminRole(session.role) ? [['./admin.html', 'Admin Console']] : []),
+        ['./account.html?tab=dashboard', 'Dashboard'],
+        ['./account.html?tab=rentals', 'My rentals'],
+        ['./account.html?tab=listings', 'My listings'],
+        ['./account.html?tab=messages', 'Messages / Chat'],
+        ['./account.html?tab=profile', 'Profile settings'],
+      ]
+    : [
+        ['./login.html', 'Sign in'],
+        ['./register.html', 'Get started'],
+      ];
+
+  drawer.innerHTML = '';
+  [...publicLinks, ...authLinks].forEach(([href, label]) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.className = 'mobile-drawer__link';
+    a.textContent = label;
+    drawer.appendChild(a);
+  });
+
+  if (session) {
+    const outBtn = document.createElement('button');
+    outBtn.type = 'button';
+    outBtn.className = 'mobile-drawer__link';
+    outBtn.style.textAlign = 'left';
+    outBtn.style.color = '#f9b2b2';
+    outBtn.textContent = `Sign out (${session.name})`;
+    outBtn.addEventListener('click', performSignOut);
+    drawer.appendChild(outBtn);
+  }
+}
+
+function updateAuthNavigation() {
+  const session = getSession();
+  const profileBtn = document.getElementById('profile-menu-btn');
+  const dropdown = document.getElementById('profile-dropdown');
+  const profileName = document.getElementById('profile-name');
+  const profileEmail = document.getElementById('profile-email');
+  const heroSignInBtn = document.getElementById('hero-signin-btn');
+  const heroGuestNote = document.getElementById('hero-guest-note');
+  const authLinks = document.querySelectorAll('.auth-only');
+  const guestLinks = document.querySelectorAll('.guest-only');
+
+  authLinks.forEach((el) => {
+    el.hidden = !session;
+  });
+  guestLinks.forEach((el) => {
+    el.hidden = Boolean(session);
+  });
+
+  // Menu bar = product-related and balance-related only (no profile/admin links)
+  const navInner = document.querySelector('.marketplace-nav__inner');
+  if (navInner) {
+    navInner.querySelectorAll('[data-dynamic-auth-nav], a[href="./account.html"]').forEach((el) => el.remove());
+    const searchEl = navInner.querySelector('.marketplace-nav__item--search');
+    const isWalletPage =
+      window.location.pathname.endsWith('account.html') &&
+      new URLSearchParams(window.location.search).get('tab') === 'wallet';
+
+    if (session) {
+      const a = document.createElement('a');
+      a.href = './account.html?tab=wallet';
+      a.className = `marketplace-nav__item${isWalletPage ? ' marketplace-nav__item--active' : ''}`;
+      a.setAttribute('data-dynamic-auth-nav', '1');
+      a.textContent = 'Wallet';
+      if (searchEl) navInner.insertBefore(a, searchEl);
+      else navInner.appendChild(a);
+    } else {
+      const a = document.createElement('a');
+      a.href = './login.html';
+      a.className = 'marketplace-nav__item';
+      a.setAttribute('data-dynamic-auth-nav', '1');
+      a.textContent = 'Sign in';
+      if (searchEl) navInner.insertBefore(a, searchEl);
+      else navInner.appendChild(a);
+    }
+  }
+
+  if (profileBtn) {
+    profileBtn.classList.toggle('profile-menu-btn--signed-in', Boolean(session));
+  }
+  if (profileName) profileName.textContent = session ? session.name : 'Guest';
+  if (profileEmail) profileEmail.textContent = session ? session.email : 'Not signed in';
+  if (heroSignInBtn) heroSignInBtn.hidden = Boolean(session);
+  if (heroGuestNote) {
+    heroGuestNote.textContent = session
+      ? `Signed in as ${session.name} (${session.email}).`
+      : 'Browse without an account. Sign in to manage rentals or list a device.';
+  }
+
+  // Profile icon tab = profile-related and admin-related only (no Wallet or duplicates)
+  if (dropdown) {
+    dropdown.querySelectorAll('[data-dropdown-nav]').forEach((el) => el.remove());
+    if (session) {
+      const signOutBtnEl = document.getElementById('sign-out-btn');
+      const navItems = [
+        ['./account.html?tab=dashboard', 'Dashboard'],
+        ['./account.html?tab=rentals', 'My rentals'],
+        ['./account.html?tab=orders', 'My orders'],
+        ['./account.html?tab=listings', 'My listings'],
+        ['./account.html?tab=wishlist', 'Wishlist'],
+        ['./account.html?tab=messages', 'Messages / Chat'],
+        ['./account.html?tab=notifications', 'Notifications'],
