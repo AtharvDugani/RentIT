@@ -808,3 +808,205 @@ class OrderActionAPIView(APIView):
                     return Response({'message': f'Cannot cancel order in status {order.get_status_display()}.'}, status=status.HTTP_400_BAD_REQUEST)
                 order.status = 'CANCELLED'
                 order.save(update_fields=['status'])
+                if order.wallet_used > 0:
+                    UserModel = get_user_model()
+                    cust = UserModel.objects.select_for_update().get(pk=order.customer_id)
+                    cust.wallet_balance = (cust.wallet_balance + order.wallet_used).quantize(Decimal('0.01'))
+                    cust.save(update_fields=['wallet_balance'])
+                    _record_wallet_tx(cust, order, 'REVERSAL', order.wallet_used, 'WALLET', f'Refund for cancelled Order #{order.order_id}')
+                Notification.objects.create(
+                    user=order.customer,
+                    device=order.device,
+                    title=f"{order.device.title}: Booking cancelled",
+                    price_text=f"Order #{order.order_id}",
+                    status='Cancelled',
+                )
+
+            elif action == 'reject':
+                if not _can_manage_order_as_owner(request.user, order):
+                    return Response({'message': 'Only the device owner or admin can reject bookings.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('PENDING', 'APPROVED'):
+                    return Response({'message': f'Cannot reject order in status {order.get_status_display()}.'}, status=status.HTTP_400_BAD_REQUEST)
+                order.status = 'REJECTED'
+                order.save(update_fields=['status'])
+                if order.wallet_used > 0:
+                    UserModel = get_user_model()
+                    cust = UserModel.objects.select_for_update().get(pk=order.customer_id)
+                    cust.wallet_balance = (cust.wallet_balance + order.wallet_used).quantize(Decimal('0.01'))
+                    cust.save(update_fields=['wallet_balance'])
+                    _record_wallet_tx(cust, order, 'REVERSAL', order.wallet_used, 'WALLET', f'Refund for rejected Order #{order.order_id}')
+                Notification.objects.create(
+                    user=order.customer,
+                    device=order.device,
+                    title=f"{order.device.title}: Booking request declined",
+                    price_text=f"Order #{order.order_id}",
+                    status='Rejected',
+                )
+
+            elif action == 'dispatch':
+                if not _can_manage_order_as_owner(request.user, order):
+                    return Response({'message': 'Owner or admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('APPROVED', 'CONFIRMED'):
+                    return Response({'message': 'Order must be approved or confirmed before dispatch.'}, status=status.HTTP_400_BAD_REQUEST)
+                order.status = 'DISPATCHED'
+                order.save(update_fields=['status'])
+                delivery = order.deliveries.filter(direction='TO_CUSTOMER').order_by('-delivery_id').first()
+                if delivery:
+                    delivery.status = 'IN_TRANSIT'
+                    delivery.tracking_number = delivery.tracking_number or f"TRK-{order.order_id:05d}"
+                    delivery.save(update_fields=['status', 'tracking_number'])
+                Notification.objects.create(
+                    user=order.customer,
+                    device=order.device,
+                    title=f"{order.device.title}: Out for delivery",
+                    price_text=f"Order #{order.order_id}",
+                    status='Dispatched',
+                )
+
+            elif action == 'deliver':
+                if not (_can_manage_order_as_owner(request.user, order) or order.customer_id == request.user.user_id):
+                    return Response({'message': 'Not authorized for this order.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('APPROVED', 'CONFIRMED', 'DISPATCHED'):
+                    return Response({'message': 'Order must be approved or out for delivery before marking delivered.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                raw_dt = (request.data.get('deliveryDate') or '').strip()
+                if raw_dt:
+                    try:
+                        delivered_date = date.fromisoformat(raw_dt)
+                    except ValueError:
+                        return Response({'message': 'Invalid deliveryDate (expected YYYY-MM-DD).'}, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    delivered_date = date.today()
+
+                order.confirmed_delivery_date = delivered_date
+                order.start_date = delivered_date
+                if order.order_type == 'RENTAL':
+                    days = max(DEFAULT_MIN_DAYS, min(DEFAULT_MAX_DAYS, int(order.rental_days or DEFAULT_MIN_DAYS)))
+                    order.rental_days = days
+                    order.end_date = delivered_date + timedelta(days=days)
+                    order.status = 'ACTIVE'
+                else:
+                    order.status = 'COMPLETED'
+                order.save()
+
+                delivery = order.deliveries.filter(direction='TO_CUSTOMER').order_by('-delivery_id').first()
+                if delivery:
+                    delivery.status = 'DELIVERED'
+                    delivery.delivered_at = timezone.now()
+                    delivery.save(update_fields=['status', 'delivered_at'])
+
+                Notification.objects.create(
+                    user=order.customer,
+                    device=order.device,
+                    title=f"{order.device.title}: Delivered! Rental starts {delivered_date.isoformat()}",
+                    price_text=f"Return by {order.end_date.isoformat()}" if order.end_date else 'Delivered',
+                    status='Active' if order.order_type == 'RENTAL' else 'Delivered',
+                )
+
+            elif action == 'update-end-date':
+                if order.customer_id != request.user.user_id and not is_admin_user(request.user):
+                    return Response({'message': 'Not authorized to modify this rental.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.order_type != 'RENTAL' or order.status not in ('PENDING', 'APPROVED', 'DISPATCHED', 'ACTIVE'):
+                    return Response({'message': 'End date can only be changed on open rental bookings.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                base_dt = order.confirmed_delivery_date or order.start_date or _estimated_delivery_date()
+                end_dt, days, err = _parse_rental_end_date(request.data.get('endDate'), base_delivery_date=base_dt)
+                if err:
+                    return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+
+                quote = calculate_rental_quote(order.device, days, handoff='pickup')
+                order.end_date = end_dt
+                order.requested_end_date = end_dt
+                order.rental_days = days
+                order.rental_charge = Decimal(str(quote['rental_charge']))
+                order.agreed_price = order.rental_charge
+                order.save(update_fields=['end_date', 'requested_end_date', 'rental_days', 'rental_charge', 'agreed_price'])
+
+            elif action == 'request-return':
+                if order.customer_id != request.user.user_id and not is_admin_user(request.user):
+                    return Response({'message': 'Only the customer can request a return.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('ACTIVE', 'COMPLETED'):
+                    return Response({'message': 'Returns can only be requested on delivered/active orders.'}, status=status.HTTP_400_BAD_REQUEST)
+                reason = (request.data.get('reason') or '').strip()
+                if order.order_type == 'SALE' and not reason:
+                    return Response({'message': 'Describe why you are returning this purchased device (e.g. not as described).'}, status=status.HTTP_400_BAD_REQUEST)
+                order.status = 'RETURN_REQUESTED'
+                order.return_reason = reason or 'Standard rental return'
+                order.save(update_fields=['status', 'return_reason'])
+                Delivery.objects.create(
+                    order=order,
+                    method=order.handoff_method if order.handoff_method in ('PICKUP', 'COURIER') else 'COURIER',
+                    direction='TO_OWNER',
+                    status='PENDING',
+                )
+                Notification.objects.create(
+                    user=order.device.owner,
+                    device=order.device,
+                    title=f"{order.device.title}: Return requested (Order #{order.order_id})",
+                    price_text=order.return_reason[:60],
+                    status='Return requested',
+                )
+
+            elif action == 'complete':
+                if not _can_manage_order_as_owner(request.user, order):
+                    return Response({'message': 'Only the device owner or admin can inspect and complete a return.'}, status=status.HTTP_403_FORBIDDEN)
+                if order.status not in ('ACTIVE', 'RETURN_REQUESTED'):
+                    return Response({'message': 'Order must be active or return-requested to complete.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                try:
+                    deduction = Decimal(str(request.data.get('deductionAmount') or 0)).quantize(Decimal('0.01'))
+                except Exception:
+                    return Response({'message': 'Invalid deduction amount.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                if deduction < 0 or deduction > order.security_deposit:
+                    return Response(
+                        {'message': f'Deduction must be between ₹0 and security deposit (₹{order.security_deposit}).'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                refund = (order.security_deposit - deduction).quantize(Decimal('0.01'))
+                UserModel = get_user_model()
+                cust = UserModel.objects.select_for_update().get(pk=order.customer_id)
+                if refund > 0:
+                    cust.wallet_balance = (cust.wallet_balance + refund).quantize(Decimal('0.01'))
+                    cust.save(update_fields=['wallet_balance'])
+                    _record_wallet_tx(
+                        cust,
+                        order,
+                        'DEPOSIT_REFUND',
+                        refund,
+                        'WALLET',
+                        f'Security deposit refund for Order #{order.order_id} ({order.device.title})',
+                    )
+                if deduction > 0:
+                    _record_wallet_tx(
+                        cust,
+                        order,
+                        'DEPOSIT_DEDUCTION',
+                        deduction,
+                        'WALLET',
+                        f'Damage/late deduction for Order #{order.order_id}: {(request.data.get("notes") or "Inspection finding")[:80]}',
+                    )
+
+                order.status = 'COMPLETED'
+                order.deposit_refunded = refund
+                order.deposit_deducted = deduction
+                order.save(update_fields=['status', 'deposit_refunded', 'deposit_deducted'])
+                ret_del = order.deliveries.filter(direction='TO_OWNER').order_by('-delivery_id').first()
+                if ret_del:
+                    ret_del.status = 'DELIVERED'
+                    ret_del.delivered_at = timezone.now()
+                    ret_del.condition_notes = (request.data.get('notes') or '').strip()
+                    ret_del.save(update_fields=['status', 'delivered_at', 'condition_notes'])
+
+                Notification.objects.create(
+                    user=cust,
+                    device=order.device,
+                    title=f"{order.device.title}: Return settled · Deposit refunded ₹{int(round(float(refund))):,}",
+                    price_text=f"Deducted ₹{int(round(float(deduction))):,}",
+                    status='Completed',
+                )
+            else:
+                return Response({'message': f'Unknown order action "{action}".'}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(OrderSerializer(order).data)
