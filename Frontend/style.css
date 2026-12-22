@@ -73,6 +73,11 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .page-shell {
   width: 100%;
   min-height: 100vh;
@@ -1783,6 +1788,12 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.account-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .account-tab-btn {

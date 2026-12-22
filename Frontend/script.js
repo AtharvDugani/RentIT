@@ -473,16 +473,37 @@ function getApiBase() {
   return String(window.RENTIT_CONFIG?.apiBase ?? '').replace(/\/+$/, '');
 }
 
+function getCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) return '';
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return '';
+}
+
 async function apiRequest(path, options = {}) {
   const base = getApiBase();
   if (!base) return null;
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrfToken = getCookie('csrftoken');
+    if (csrfToken && !headers['X-CSRFToken']) {
+      headers['X-CSRFToken'] = csrfToken;
+    }
+  }
   const response = await fetch(`${base}${path}`, {
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
   let payload = null;
   try {
@@ -491,7 +512,7 @@ async function apiRequest(path, options = {}) {
     payload = null;
   }
   if (!response.ok) {
-    const err = new Error(payload?.message || `Request failed (${response.status})`);
+    const err = new Error(payload?.message || payload?.detail || `Request failed (${response.status})`);
     err.status = response.status;
     err.payload = payload;
     throw err;
@@ -832,12 +853,17 @@ function initHomePage() {
   const countEls = document.querySelectorAll('[data-cat-count]');
 
   if (countEls.length > 0) {
-    const catalog = getProducts(false);
-    countEls.forEach((el) => {
-      const cat = el.dataset.catCount;
-      const count = catalog.filter((p) => p.category === cat).length;
-      el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
-    });
+    const updateCounts = (catalog) => {
+      countEls.forEach((el) => {
+        const cat = el.dataset.catCount;
+        const count = catalog.filter((p) => p.category === cat).length;
+        el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
+      });
+    };
+    updateCounts(getProducts(false));
+    if (getApiBase()) {
+      syncProductsFromBackend().then(updateCounts);
+    }
   }
 
   if (stepButtons.length > 0 && detailEl) {
@@ -1071,6 +1097,12 @@ function initLoginPage() {
     googleOpenBtn.addEventListener('click', () => {
       googleModal.hidden = false;
     });
+    googleModal.addEventListener('click', (e) => {
+      if (e.target === googleModal) googleModal.hidden = true;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !googleModal.hidden) googleModal.hidden = true;
+    });
   }
 
   if (googleCancelBtn && googleModal) {
@@ -1094,7 +1126,10 @@ function initProductsPage() {
 
   let catalog = getProducts(false);
   const params = new URLSearchParams(window.location.search);
-  let activeCat = params.get('cat') || 'all';
+  const rawCat = params.get('cat') || 'all';
+  let activeCat = rawCat === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, rawCat)
+    ? rawCat
+    : 'all';
   let priceRange = 'all';
   let sortBy = 'featured';
   let searchQuery = params.get('q') || '';
@@ -1550,6 +1585,7 @@ function initRegisterPage() {
 
   const nameInput = document.getElementById('reg-name');
   const emailInput = document.getElementById('reg-email');
+  const phoneInput = document.getElementById('reg-phone');
   const pwInput = document.getElementById('reg-password');
   const confirmInput = document.getElementById('reg-confirm');
   const toggleBtn = document.getElementById('reg-toggle-pw');
@@ -1572,6 +1608,7 @@ function initRegisterPage() {
 
     const name = nameInput ? nameInput.value.trim() : '';
     const email = emailInput ? emailInput.value.trim() : '';
+    const phone = phoneInput ? phoneInput.value.trim() : '';
     const password = pwInput ? pwInput.value : '';
     const confirm = confirmInput ? confirmInput.value : '';
 
@@ -1582,8 +1619,8 @@ function initRegisterPage() {
       }
     };
 
-    if (!name || !email || !password) return showErr('Fill in name, email, and password.');
-    if (password.length < 6) return showErr('Password must be at least 6 characters.');
+    if (!name || !email || !phone || !password) return showErr('Fill in name, email, phone, and password.');
+    if (password.length < 8) return showErr('Password must be at least 8 characters.');
     if (password !== confirm) return showErr('Passwords do not match.');
 
     if (getApiBase()) {
@@ -1592,7 +1629,7 @@ function initRegisterPage() {
       try {
         const res = await apiRequest('/api/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ name, email, password }),
+          body: JSON.stringify({ name, email, phone, password }),
         });
         const user = res?.user || res || { name, email, role: 'user' };
         saveSession(user.name || name, user.email || email, user.role || 'user');
@@ -1726,6 +1763,11 @@ function initListDevicePage() {
         successEl.hidden = false;
       }
       form.reset();
+      if (listImgPreview && listImageSelect) {
+        listImgPreview.src = sanitizeUrl(listImageSelect.value, './assets/product-macbook-air.png');
+      }
+      if (estDaily) estDaily.textContent = `${formatInr(0)} / day`;
+      if (estWeekly) estWeekly.textContent = formatInr(0);
     } catch (err) {
       showErr(err.message || 'Could not publish device.');
     } finally {
@@ -1862,6 +1904,13 @@ function initAccountPage() {
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeTab = btn.dataset.accountTab || 'rentals';
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('tab', activeTab);
+        window.history.replaceState(null, '', nextUrl.toString());
+      } catch {
+        // Ignore history API errors in restricted contexts
+      }
       renderTab();
     });
   });
