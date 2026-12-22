@@ -57,5 +57,15 @@ class Delivery(models.Model):
         null=True
     )
 
+    estimated_delivery_date = models.DateField(
+        blank=True,
+        null=True
+    )
+
+    delivered_at = models.DateTimeField(
+        blank=True,
+        null=True
+    )
+
     def __str__(self):
         return f"Delivery {self.delivery_id}"

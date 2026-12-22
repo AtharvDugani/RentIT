@@ -74,6 +74,20 @@ class Device(models.Model):
         blank=True
     )
 
+    monthly_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True
+    )
+
+    original_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True
+    )
+
     sale_price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -88,11 +102,15 @@ class Device(models.Model):
         blank=True
     )
 
+    age_months = models.PositiveIntegerField(default=6)
+
     image_url = models.CharField(max_length=500, blank=True, null=True)
 
     gallery = models.JSONField(default=list, blank=True)
 
     specs = models.JSONField(default=list, blank=True)
+
+    spec_details = models.JSONField(default=dict, blank=True)
 
     owner_rating = models.CharField(max_length=50, blank=True, default='')
 
@@ -101,6 +119,33 @@ class Device(models.Model):
     location = models.CharField(max_length=150, blank=True, default='')
 
     status = models.CharField(max_length=20, default='ACTIVE')
+
+    def __str__(self):
+        return self.title
+
+
+class Bundle(models.Model):
+    bundle_id = models.AutoField(primary_key=True)
+    slug = models.SlugField(max_length=120, unique=True)
+    title = models.CharField(max_length=180)
+    intended_use = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default='')
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name='bundles',
+    )
+    primary_device = models.ForeignKey(
+        Device,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='primary_bundles',
+    )
+    devices = models.ManyToManyField(Device, blank=True, related_name='bundles')
+    accessories = models.JSONField(default=list, blank=True)
+    discount_percent = models.PositiveIntegerField(default=15)
+    is_active = models.BooleanField(default=True)
 
     def __str__(self):
         return self.title
