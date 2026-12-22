@@ -1558,3 +1558,263 @@ async function toggleWishlistItem(product) {
   }
   if (exists) {
     act.wishlist = act.wishlist.filter((w) => w.id !== product.id);
+    safeStorageSet(ACCOUNT_KEY, act);
+    return false;
+  }
+  act.wishlist.unshift({
+    id: product.id,
+    name: product.name,
+    price: `${formatInr(product.dailyRate)} / day`,
+    status: 'Saved',
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  safeStorageSet(ACCOUNT_KEY, act);
+  return true;
+}
+
+// Product Card Renderer (No View button; whole card clickable; child buttons stopPropagation)
+function renderProductCardHtml(p, { compareSet = new Set(), showCompareBtn = true } = {}) {
+  const inCompare = compareSet.has(p.id);
+  const inWish = isWishlisted(p.id);
+  const href = `./device.html?id=${encodeURIComponent(p.id)}`;
+  return `
+    <article
+      class="product-card"
+      data-card-href="${escapeHtml(href)}"
+      tabindex="0"
+      role="link"
+      aria-label="Open ${escapeHtml(p.name)} details"
+    >
+      <div class="product-card__media">
+        <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
+        <button
+          type="button"
+          class="product-card__wish${inWish ? ' product-card__wish--active' : ''}"
+          data-card-wishlist="${escapeHtml(p.id)}"
+          aria-label="${inWish ? 'Remove from wishlist' : 'Save to wishlist'}"
+          title="${inWish ? 'Saved in wishlist' : 'Save to wishlist'}"
+        >${inWish ? '♥' : '♡'}</button>
+      </div>
+      <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
+      <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
+      <p class="body-muted-sm">
+        <strong>${escapeHtml(formatInr(p.rate15Day))}</strong> / 15 days · ${escapeHtml(formatInr(p.dailyRate))}/d
+      </p>
+      <p class="body-muted-sm" style="font-size:12px">Deposit ${escapeHtml(formatInr(p.securityDeposit))} (refundable)</p>
+      <div class="product-card__actions">
+        <button type="button" class="btn-neon-sm" data-card-cart="${escapeHtml(p.id)}">+ Cart (15d)</button>
+        ${
+          showCompareBtn
+            ? `<button type="button" class="btn-outline-sm${inCompare ? ' btn-outline-sm--active' : ''}" data-card-compare="${escapeHtml(p.id)}">
+                ${inCompare ? 'Comparing' : 'Compare'}
+              </button>`
+            : ''
+        }
+      </div>
+    </article>
+  `;
+}
+
+function wireProductCardGrid(grid, getCatalogFn, onAfterAction) {
+  if (!grid) return;
+
+  grid.addEventListener('click', async (e) => {
+    const wishBtn = e.target.closest('[data-card-wishlist]');
+    if (wishBtn) {
+      e.stopPropagation();
+      const prod = getCatalogFn().find((p) => p.id === wishBtn.dataset.cardWishlist);
+      if (prod) {
+        const saved = await toggleWishlistItem(prod);
+        showSiteToast(saved ? `Saved "${prod.name}" to wishlist.` : `Removed "${prod.name}" from wishlist.`);
+        onAfterAction?.();
+      }
+      return;
+    }
+
+    const cartBtn = e.target.closest('[data-card-cart]');
+    if (cartBtn) {
+      e.stopPropagation();
+      const prod = getCatalogFn().find((p) => p.id === cartBtn.dataset.cardCart);
+      if (prod) {
+        addToCart(prod.id, 'rent', DEFAULT_MIN_DAYS);
+        showSiteToast(`Added "${prod.name}" (15-day min) to cart.`);
+      }
+      return;
+    }
+
+    const cmpBtn = e.target.closest('[data-card-compare]');
+    if (cmpBtn) {
+      e.stopPropagation();
+      const catalog = getCatalogFn();
+      const res = toggleCompareId(cmpBtn.dataset.cardCompare, catalog);
+      if (res.categoryConflict) {
+        showSiteToast(res.error);
+        return;
+      }
+      onAfterAction?.();
+      showSiteToast(
+        res.added ? `Added to compare (${res.ids.length}/3).` : 'Removed from comparison.'
+      );
+      return;
+    }
+
+    if (e.target.closest('button, a, input, select')) return;
+
+    const card = e.target.closest('[data-card-href]');
+    if (card) {
+      window.location.href = card.dataset.cardHref;
+    }
+  });
+
+  grid.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('button, a, input, select')) return;
+    const card = e.target.closest('[data-card-href]');
+    if (card) {
+      e.preventDefault();
+      window.location.href = card.dataset.cardHref;
+    }
+  });
+}
+
+// 1. Home Page
+function initHomePage() {
+  const stepButtons = document.querySelectorAll('[data-how-step]');
+  const detailEl = document.getElementById('how-step-detail');
+  const countEls = document.querySelectorAll('[data-cat-count]');
+
+  if (countEls.length > 0) {
+    const updateCounts = (catalog) => {
+      countEls.forEach((el) => {
+        const cat = el.dataset.catCount;
+        const count = catalog.filter((p) => p.category === cat).length;
+        el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
+      });
+    };
+    updateCounts(getProducts(false));
+    if (getApiBase()) syncProductsFromBackend().then(updateCounts);
+  }
+
+  if (stepButtons.length > 0 && detailEl) {
+    const STEP_DETAILS = [
+      'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare same-category specs side-by-side.',
+      'Your rental start date begins automatically upon confirmed delivery. Pick an expected return date (15 days to 6 months).',
+      'Receive verified gear, enjoy fair tiered rental rates, and get your security deposit refunded cleanly to your wallet on return.',
+    ];
+    stepButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.howStep);
+        stepButtons.forEach((b) => b.classList.toggle('how-step--active', b === btn));
+        detailEl.textContent = STEP_DETAILS[idx] || STEP_DETAILS[0];
+      });
+    });
+  }
+}
+
+// 2. Login Page
+function initLoginPage() {
+  const loginForm = document.getElementById('login-form');
+  if (!loginForm) return;
+
+  const emailInput = document.getElementById('login-email');
+  const passwordInput = document.getElementById('login-password');
+  const togglePasswordBtn = document.getElementById('toggle-password-btn');
+  const loginError = document.getElementById('login-error');
+  const submitBtn = loginForm.querySelector('button[type="submit"]');
+  const forgotForm = document.getElementById('forgot-form');
+  const forgotOpenBtn = document.getElementById('forgot-open-btn');
+  const backToLoginBtn = document.getElementById('back-to-login-btn');
+  const sendResetBtn = document.getElementById('send-reset-btn');
+  const resetEmailInput = document.getElementById('reset-email');
+  const resetStatus = document.getElementById('reset-status');
+  const googleModal = document.getElementById('google-modal');
+  const googleOpenBtn = document.getElementById('google-open-btn');
+  const googleDemoBtn = document.getElementById('google-demo-btn');
+  const googleCancelBtn = document.getElementById('google-cancel-btn');
+  const signupForm = document.getElementById('signup-form');
+  const signupOpenBtn = document.getElementById('signup-open-btn');
+  const backToSignInBtn = document.getElementById('back-to-signin-btn');
+  const signupError = document.getElementById('signup-error');
+  const cardTitle = document.querySelector('.auth-card__title');
+  const cardSubtitle = document.querySelector('.auth-card__subtitle');
+  const defaultTitleText = cardTitle ? cardTitle.textContent : 'Welcome Back';
+  const defaultSubtitleText = cardSubtitle ? cardSubtitle.textContent : 'Sign in to manage your rentals.';
+
+  const params = new URLSearchParams(window.location.search);
+  const nextParam = params.get('next');
+  let isSubmitting = false;
+
+  function showAuthMode(mode) {
+    loginForm.hidden = mode !== 'login';
+    if (forgotForm) forgotForm.hidden = mode !== 'forgot';
+    if (signupForm) signupForm.hidden = mode !== 'signup';
+    if (signupOpenBtn) signupOpenBtn.hidden = mode === 'signup';
+    if (cardTitle) cardTitle.textContent = mode === 'signup' ? 'Create Account' : defaultTitleText;
+    if (cardSubtitle) {
+      cardSubtitle.textContent =
+        mode === 'signup' ? 'Sign up to rent or list tech on rentIT.' : defaultSubtitleText;
+    }
+  }
+
+  if (params.get('mode') === 'signup' && signupForm) showAuthMode('signup');
+
+  function resolvePostLoginUrl(role) {
+    if (nextParam === 'admin' && isAdminRole(role)) return './admin.html';
+    if (nextParam === 'account') return './account.html';
+    if (nextParam === 'cart') return './cart.html';
+    return './index.html';
+  }
+
+  togglePasswordBtn?.addEventListener('click', () => {
+    if (!passwordInput) return;
+    const isHidden = passwordInput.type === 'password';
+    passwordInput.type = isHidden ? 'text' : 'password';
+    togglePasswordBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    const email = emailInput ? emailInput.value.trim() : '';
+    const password = passwordInput ? passwordInput.value.trim() : '';
+    if (!email || !password) {
+      if (loginError) {
+        loginError.textContent = 'Enter your email address and password to continue.';
+        loginError.hidden = false;
+      }
+      return;
+    }
+    if (loginError) loginError.hidden = true;
+
+    if (getApiBase()) {
+      isSubmitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        const user = res?.user || res;
+        if (!user || !user.email) throw new Error('Invalid authentication response from server.');
+        saveSession(user.name || 'User', user.email, user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
+        window.location.href = resolvePostLoginUrl(user.role);
+      } catch (err) {
+        if (loginError) {
+          loginError.textContent = err.message || 'Invalid credentials.';
+          loginError.hidden = false;
+        }
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
+    const rawName = email.split('@')[0].replace(/[._-]/g, ' ');
+    const displayName = rawName.replace(/\b\w/g, (c) => c.toUpperCase()) || 'User';
+    saveSession(displayName, email, 'user');
+    updateAuthNavigation();
+    window.location.href = resolvePostLoginUrl('user');
+  });
+
