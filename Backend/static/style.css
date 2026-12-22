@@ -998,3 +998,253 @@ button:disabled {
 }
 
 .auth-showcase__caption {
+  padding: 21px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.auth-showcase__eyebrow {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 17px;
+  letter-spacing: 1.1px;
+  color: var(--accent-neon);
+}
+
+.auth-showcase__title {
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.35px;
+  color: var(--text-light);
+}
+
+.auth-card {
+  width: 510px;
+  max-width: 100%;
+  background-color: var(--bg-surface);
+  border-radius: 16px;
+  padding: 32px 39px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.auth-card__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-card__title {
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 50px;
+  letter-spacing: -1.4px;
+  color: #000000;
+}
+
+.auth-card__subtitle {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+  color: #575757;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-dark);
+}
+
+.form-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.form-input {
+  width: 100%;
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 8px;
+  padding: 11px 13px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--text-dark);
+  outline: none;
+}
+
+.form-input--with-icon {
+  padding-right: 64px;
+}
+
+.form-input:focus {
+  border-color: var(--text-green-eyebrow);
+  box-shadow: 0 0 0 3px rgba(50, 98, 68, 0.12);
+}
+
+.form-input-eye {
+  position: absolute;
+  right: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #326244;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.auth-forgot-link {
+  font-weight: 500;
+  font-size: 13px;
+  color: #657b6f;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  height: 58px;
+  border-radius: 12px;
+  background-color: var(--accent-neon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #000000;
+}
+
+.auth-submit-btn:hover {
+  background-color: var(--accent-neon-hover);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-green-eyebrow);
+}
+
+.google-btn {
+  width: 100%;
+  height: 49px;
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text-dark);
+}
+
+.auth-card__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-card__line {
+  width: 100%;
+  height: 1px;
+  background-color: var(--border-nav);
+}
+
+.auth-link-btn {
+  font-weight: 600;
+  font-size: 14px;
+  color: #2e5c40;
+}
+
+.status-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 500;
+}
+
+.status-banner--error {
+  background-color: #fdecec;
+  border: 1px solid #f2bcbc;
+  color: #8f2323;
+}
+
+.status-banner--success {
+  background-color: #e2efe3;
+  border: 1px solid #b9d7be;
+  color: #1f472e;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(16, 24, 21, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 100;
+}
+
+.modal-card {
+  width: 480px;
+  max-width: 100%;
+  background-color: #ffffff;
+  border-radius: 15px;
+  padding: 27px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.modal-card__eyebrow-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.modal-card__title {
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 34px;
+  color: var(--text-dark);
+}
+
+.modal-card__desc {
+  font-size: 15px;
+  line-height: 20px;
+  color: #475c50;
+}
+
+.modal-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
