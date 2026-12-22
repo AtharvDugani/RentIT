@@ -1248,3 +1248,253 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.btn-neon-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--accent-neon);
+  border: 1px solid rgba(20, 33, 26, 0.14);
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-dark);
+}
+
+.btn-outline-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-dark);
+}
+
+@media (max-width: 1120px) {
+  .auth-stage__inner {
+    padding: 40px 24px;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-card {
+    padding: 24px;
+  }
+
+  .auth-card__title {
+    font-size: 34px;
+    line-height: 40px;
+  }
+}
+
+
+/* Products & Device Details Pages */
+.page-body {
+  width: 100%;
+  background-color: var(--bg-surface);
+  flex: 1;
+}
+
+.page-body__inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 32px 96px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.page-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.page-intro__title {
+  font-weight: 600;
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-dark);
+}
+
+.page-intro__subtitle {
+  font-size: 15px;
+  line-height: 22px;
+  color: #475c50;
+}
+
+.search-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-input-box {
+  flex: 1 0 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+
+.search-input-box__input {
+  width: 100%;
+  border: none;
+  outline: none;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  color: var(--text-dark);
+  background: transparent;
+}
+
+.chip-sage {
+  background-color: #e2efe3;
+  border: 1px solid var(--border-nav);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-green-eyebrow);
+  white-space: nowrap;
+}
+
+.filter-popover {
+  position: relative;
+}
+
+.filter-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-trigger-btn--active {
+  background-color: var(--accent-neon);
+  border-color: #7cc974;
+  color: var(--text-dark);
+}
+
+.filter-trigger-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--bg-dark);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.filter-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 18px 40px rgba(16, 24, 21, 0.16);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.filter-dropdown__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-dropdown__divider {
+  height: 1px;
+  background-color: var(--border-nav);
+}
+
+.filter-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-option-btn {
+  background-color: #ffffff;
+  border: 1px solid var(--border-nav);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475c50;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-option-btn:hover {
+  background-color: #eef5ee;
+  color: var(--text-dark);
+}
+
+.filter-option-btn--active {
+  background-color: #e2efe3;
+  border-color: #8bb893;
+  color: var(--text-dark);
+  font-weight: 600;
+}
+
+.filter-dropdown__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.catalog-workspace {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.filter-panel {
+  width: 214px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.filter-panel__heading {
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--text-dark);
+}
+
+.filter-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter-cat-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 15px;
+  color: #475c50;
+}
+
