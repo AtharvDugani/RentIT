@@ -498,3 +498,253 @@ button:disabled {
   background-color: rgba(255, 255, 255, 0.04);
 }
 
+.hero-media {
+  width: 626px;
+  height: 406px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.hero-media__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Browse Rental Gear */
+.catalog-section {
+  width: 100%;
+  background-color: var(--bg-surface);
+}
+
+.catalog-section__inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 64px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.catalog-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.catalog-header__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  color: var(--text-green-eyebrow);
+  white-space: nowrap;
+}
+
+.eyebrow--compact {
+  line-height: 16px;
+  letter-spacing: 0.01em;
+}
+
+.catalog-header__title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-dark);
+}
+
+.view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-dark);
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.view-all-link:hover {
+  opacity: 0.72;
+}
+
+.view-all-link img {
+  display: block;
+  flex-shrink: 0;
+}
+
+.category-track {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.category-card {
+  width: 100%;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  padding: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+}
+
+.category-card:hover {
+  border-color: #9ebda5;
+  box-shadow: 0 8px 24px rgba(16, 24, 21, 0.06);
+}
+
+.category-card__media {
+  width: 100%;
+  height: 184px;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.category-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.category-card__details {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.category-card__copy {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.category-card__title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 27px;
+  letter-spacing: -0.5px;
+  color: var(--text-dark);
+}
+
+.category-card__desc {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-muted-dark);
+}
+
+.category-card__arrow {
+  width: 37px;
+  height: 37px;
+  background-color: var(--bg-circle-arrow);
+  border-radius: 40px;
+  padding: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.category-card:hover .category-card__arrow {
+  background-color: var(--accent-neon);
+  transform: translateX(2px);
+}
+
+.category-card__arrow img {
+  display: block;
+}
+
+/* How Rentals Work */
+.how-section {
+  width: 100%;
+  background-color: var(--bg-surface);
+}
+
+.how-section__inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 96px 58px;
+}
+
+.how-card {
+  width: 100%;
+  background-color: var(--bg-step-card);
+  border-radius: 12px;
+  padding: 24px 27px;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.how-steps {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.how-step {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.how-step__num {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-green-eyebrow);
+  white-space: nowrap;
+}
+
+.how-step__title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-dark);
+}
+
+/* Closing Call to Action */
+.closing-section {
+  width: 100%;
+  background-color: var(--bg-surface);
+  flex: 1;
+}
+
+.closing-section__inner {
+  max-width: 1440px;
