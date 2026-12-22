@@ -49,8 +49,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -76,7 +76,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -147,12 +146,12 @@
                   <div class="filter-dropdown__divider"></div>
 
                   <div class="filter-dropdown__section">
-                    <p class="eyebrow">Daily rental price</p>
+                    <p class="eyebrow">Daily reference price</p>
                     <div class="filter-chip-group" id="price-filters">
                       <button type="button" class="filter-option-btn filter-option-btn--active" data-price="all">Any price</button>
-                      <button type="button" class="filter-option-btn" data-price="1000-2500">₹1,000 – ₹2,500</button>
-                      <button type="button" class="filter-option-btn" data-price="2500-3500">₹2,500 – ₹3,500</button>
-                      <button type="button" class="filter-option-btn" data-price="3500-plus">Above ₹3,500</button>
+                      <button type="button" class="filter-option-btn" data-price="low">Up to ₹150 / day</button>
+                      <button type="button" class="filter-option-btn" data-price="mid">₹150 – ₹300 / day</button>
+                      <button type="button" class="filter-option-btn" data-price="high">Above ₹300 / day</button>
                     </div>
                   </div>
 
