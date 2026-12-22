@@ -518,3 +518,263 @@ const DEFAULT_PRODUCTS = [
     name: 'PlayStation 5',
     category: 'gaming-consoles',
     originalPrice: 49990,
+    buyPrice: 35615,
+    ageMonths: 14,
+    condition: 'Very good condition',
+    shortSpec: 'TV Console · 825 GB SSD · 4K 120 Hz',
+    owner: 'Marcus Vance',
+    rating: '4.8 (27)',
+    location: 'Mumbai, IN',
+    image: './assets/product-ps5.png',
+    gallery: ['./assets/product-ps5.png'],
+    specDetails: {
+      play_style: 'Home TV Console (Disc)',
+      storage: '825 GB Custom NVMe SSD',
+      output: 'Up to 4K 120 Hz HDR',
+      controllers: '1 × DualSense Wireless Controller',
+    },
+    specs: [
+      ['Play style', 'Home TV Console (Disc)'],
+      ['Storage', '825 GB Custom NVMe SSD'],
+      ['Output', 'Up to 4K 120 Hz HDR'],
+      ['Controllers', '1 × DualSense Wireless Controller'],
+    ],
+    notes: 'Disc console with DualSense controller and HDMI 2.1 cable.',
+  }),
+  makeSeedProduct({
+    id: 'xbox-series-x',
+    name: 'Xbox Series X',
+    category: 'gaming-consoles',
+    originalPrice: 49990,
+    buyPrice: 33915,
+    ageMonths: 16,
+    condition: 'Good condition',
+    shortSpec: 'TV Console · 1 TB SSD · 4K 120 Hz',
+    owner: 'Jordan Lee',
+    rating: '4.8 (18)',
+    location: 'Mumbai, IN',
+    image: './assets/product-xbox-x.png',
+    gallery: ['./assets/product-xbox-x.png'],
+    specDetails: {
+      play_style: 'Home TV Console (Disc)',
+      storage: '1 TB Custom NVMe SSD',
+      output: 'Up to 4K 120 Hz Dolby Vision',
+      controllers: '1 × Xbox Wireless Controller',
+    },
+    specs: [
+      ['Play style', 'Home TV Console (Disc)'],
+      ['Storage', '1 TB Custom NVMe SSD'],
+      ['Output', 'Up to 4K 120 Hz Dolby Vision'],
+      ['Controllers', '1 × Xbox Wireless Controller'],
+    ],
+    notes: 'Black 1 TB model with disc drive and wireless controller.',
+  }),
+  makeSeedProduct({
+    id: 'nintendo-switch-oled',
+    name: 'Nintendo Switch OLED',
+    category: 'gaming-consoles',
+    originalPrice: 31999,
+    buyPrice: 23715,
+    ageMonths: 8,
+    condition: 'Like new condition',
+    shortSpec: 'Hybrid Handheld/TV · 64 GB · 7″ OLED',
+    owner: 'Maya Chen',
+    rating: '4.9 (24)',
+    location: 'Bengaluru, IN',
+    image: './assets/product-switch-oled.png',
+    gallery: ['./assets/product-switch-oled.png'],
+    specDetails: {
+      play_style: 'Hybrid Handheld / Docked TV',
+      storage: '64 GB Internal (+ microSD slot)',
+      output: '7″ OLED 720p / 1080p Docked',
+      controllers: '2 × Joy-Con + Grip',
+    },
+    specs: [
+      ['Play style', 'Hybrid Handheld / Docked TV'],
+      ['Storage', '64 GB Internal (+ microSD slot)'],
+      ['Output', '7″ OLED 720p / 1080p Docked'],
+      ['Controllers', '2 × Joy-Con + Grip'],
+    ],
+    notes: 'Play handheld, tabletop, or TV. Dock and protective case included.',
+  }),
+];
+
+const DEFAULT_BUNDLES = [
+  {
+    id: 'student-study-setup',
+    title: 'Student Study & Dev Setup',
+    intendedUse: 'Student setup',
+    category: 'laptops',
+    categoryLabel: 'LAPTOPS',
+    description: 'MacBook Air 13″ (M3) paired with essential ergonomic and connectivity accessories for semesters, projects, and coding.',
+    deviceIds: ['macbook-air-m3'],
+    accessories: [
+      { name: '7-in-1 USB-C HDMI Hub', dailyRate: 15 },
+      { name: 'Foldable Aluminum Laptop Stand', dailyRate: 12 },
+      { name: 'Padded 14″ Travel Sleeve', dailyRate: 8 },
+    ],
+    discountPercent: 15,
+  },
+  {
+    id: 'gaming-console-party-setup',
+    title: 'Gaming Night Console Setup',
+    intendedUse: 'Gaming setup',
+    category: 'gaming-consoles',
+    categoryLabel: 'GAMING CONSOLES',
+    description: 'PlayStation 5 with an extra DualSense controller, charging station, and wireless gaming headset for multiplayer sessions.',
+    deviceIds: ['playstation-5'],
+    accessories: [
+      { name: 'Extra DualSense Wireless Controller', dailyRate: 20 },
+      { name: 'Dual Controller Charging Station', dailyRate: 10 },
+      { name: 'Wireless Gaming Headset', dailyRate: 18 },
+    ],
+    discountPercent: 18,
+  },
+  {
+    id: 'photography-shoot-setup',
+    title: 'Photography & Video Shoot Setup',
+    intendedUse: 'Photography setup',
+    category: 'cameras',
+    categoryLabel: 'CAMERAS',
+    description: 'Sony a7 IV full-frame kit bundled with a fluid-head tripod, dual 128 GB V90 SD cards, and weatherproof sling bag.',
+    deviceIds: ['sony-a7-iv'],
+    accessories: [
+      { name: 'Compact Fluid-Head Tripod', dailyRate: 25 },
+      { name: '128 GB UHS-II V90 SD Card Pair', dailyRate: 18 },
+      { name: 'Weatherproof Camera Sling Bag', dailyRate: 14 },
+    ],
+    discountPercent: 15,
+  },
+  {
+    id: 'presentation-cinema-setup',
+    title: 'Presentation & Cinema Setup',
+    intendedUse: 'Presentation setup',
+    category: 'projectors',
+    categoryLabel: 'PROJECTORS',
+    description: 'Epson Home Cinema 1080 Full HD projector paired with a foldable 100″ screen, tripod mount, and wireless presenter.',
+    deviceIds: ['epson-home-cinema-1080'],
+    accessories: [
+      { name: '100″ Foldable Projector Screen', dailyRate: 22 },
+      { name: 'Height-Adjustable Projector Tripod', dailyRate: 15 },
+      { name: 'Wireless Presentation Clicker + 5m HDMI', dailyRate: 10 },
+    ],
+    discountPercent: 20,
+  },
+];
+
+const DEFAULT_SITE_CONFIG = {
+  maintenanceMode: false,
+  maintenanceMessage: 'Scheduled storefront maintenance in progress.',
+  brand: {
+    wordmark: 'rentIT',
+    headerCta: 'Browse rentals',
+  },
+  home: {
+    heroBadge: 'Tech rentals',
+    heroTitle1: 'Rent the tech',
+    heroTitle2: 'you need',
+    heroSubtitle:
+      'A laptop for work, a camera for your next shoot, or a PS5 for game night. Get the gear without buying it outright.',
+    heroImage: './assets/hero-gear.png',
+    guestNote: 'Browse without an account. Sign in to manage rentals or list a device.',
+    catEyebrow: 'Shop by category',
+    catTitle: 'Find your next rental',
+    viewAllLabel: 'View all gear',
+    catTitle0: 'Laptops',
+    catDesc0: 'Portable setups for work and study.',
+    catImg0: './assets/category-laptops.png',
+    catTitle1: 'Projectors',
+    catDesc1: 'Big-screen setups for movies and presentations.',
+    catImg1: './assets/product-epson-1080.png',
+    catTitle2: 'Cameras',
+    catDesc2: 'Gear for photo and video shoots.',
+    catImg2: './assets/category-cameras.png',
+    catTitle3: 'Gaming consoles',
+    catDesc3: 'PS5 and gear for your next game night.',
+    catImg3: './assets/category-consoles.png',
+    howEyebrow: 'How it works',
+    howStep0: 'Choose your gear',
+    howStep1: 'Set return date from delivery',
+    howStep2: 'Use it, then return it',
+    closingTitle: 'What do you need next?',
+    closingSubtitle: 'Find gear for your next project, trip, or game night.',
+    closingCta: 'Browse rentals',
+  },
+  productsPage: {
+    eyebrow: 'Marketplace / Search',
+    title: 'Products',
+    subtitle: 'Browse projectors, laptops, cameras, and gaming consoles.',
+    searchPlaceholder: 'Search by device or brand',
+  },
+  loginPage: {
+    showcaseEyebrow: 'RentIT collection',
+    showcaseTitle: 'Laptops, cameras, and gaming consoles',
+    cardEyebrow: 'Your rentIT account',
+    cardTitle: 'Sign in to rentIT',
+    cardSubtitle: 'Sign in to manage your rentals',
+  },
+};
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"'`]/g, (ch) => {
+    const map = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+      '`': '&#96;',
+    };
+    return map[ch];
+  });
+}
+
+function sanitizeUrl(value, fallback = './assets/hero-gear.png') {
+  const raw = String(value ?? '').trim();
+  if (!raw) return fallback;
+  if (/^(\.\/|\/(?!\/))/.test(raw)) return raw;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) return raw;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+function safeJsonParse(raw, fallback) {
+  if (!raw || typeof raw !== 'string') return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isAdminRole(role) {
+  return role === 'admin' || role === 'superadmin';
+}
+
+function formatInr(amount) {
+  const num = Number(amount);
