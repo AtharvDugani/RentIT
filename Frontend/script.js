@@ -36,8 +36,8 @@ const DEFAULT_PRODUCTS = [
       './assets/product-epson-accessories.png',
     ],
     specs: [
-      ['Resolution / brightness', '1920 Ã— 1080 / 3,400 lm'],
-      ['Inputs', '2 Ã— HDMI'],
+      ['Resolution / brightness', '1920 × 1080 / 3,400 lm'],
+      ['Inputs', '2 × HDMI'],
     ],
     notes: 'Light wear on the case. Remote and power cable included.',
     published: true,
@@ -50,14 +50,14 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 2720,
     buyPrice: 40715,
     condition: 'Like new condition',
-    shortSpec: 'Full HD Â· 3,800 lm',
+    shortSpec: 'Full HD · 3,800 lm',
     owner: 'Jordan Lee',
     rating: '4.8 (18)',
     location: 'Queens, NY',
     image: './assets/product-benq-th575.png',
     specs: [
-      ['Resolution / brightness', '1920 Ã— 1080 / 3,800 lm'],
-      ['Inputs', '2 Ã— HDMI, USB-A'],
+      ['Resolution / brightness', '1920 × 1080 / 3,800 lm'],
+      ['Inputs', '2 × HDMI, USB-A'],
     ],
     notes: 'Includes original remote, HDMI cable, and padded carry sleeve.',
     published: true,
@@ -76,7 +76,7 @@ const DEFAULT_PRODUCTS = [
     location: 'Manhattan, NY',
     image: './assets/product-nebula-capsule.png',
     specs: [
-      ['Resolution / brightness', '1920 Ã— 1080 / 200 ANSI lm'],
+      ['Resolution / brightness', '1920 × 1080 / 200 ANSI lm'],
       ['Battery', 'Up to 2.5 hrs playback'],
     ],
     notes: 'Compact portable projector with USB-C charger and mini tripod.',
@@ -84,19 +84,19 @@ const DEFAULT_PRODUCTS = [
   },
   {
     id: 'macbook-air-m3',
-    name: 'MacBook Air 13â€³ (M3)',
+    name: 'MacBook Air 13″ (M3)',
     category: 'laptops',
     categoryLabel: 'LAPTOPS',
     dailyRate: 2975,
     buyPrice: 80665,
     condition: 'Like new condition',
-    shortSpec: '13.6â€³ Display Â· Everyday work',
+    shortSpec: '13.6″ Display · Everyday work',
     owner: 'Alex Rivera',
     rating: '5.0 (14)',
     location: 'Brooklyn, NY',
     image: './assets/product-macbook-air.png',
     specs: [
-      ['Display', '13.6â€³ Liquid Retina'],
+      ['Display', '13.6″ Liquid Retina'],
       ['Best for', 'Everyday work'],
     ],
     notes: 'Lightweight Mac for everyday work and travel. MagSafe charger included.',
@@ -110,13 +110,13 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 2465,
     buyPrice: 76415,
     condition: 'Very good condition',
-    shortSpec: '14â€³ Display Â· Business',
+    shortSpec: '14″ Display · Business',
     owner: 'Taylor Kim',
     rating: '4.7 (11)',
     location: 'Jersey City, NJ',
     image: './assets/product-thinkpad-x1.png',
     specs: [
-      ['Display', '14â€³ Anti-glare'],
+      ['Display', '14″ Anti-glare'],
       ['Best for', 'Business'],
     ],
     notes: 'Business laptop with a compact 14-inch design and USB-C charger.',
@@ -130,13 +130,13 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 3570,
     buyPrice: 106165,
     condition: 'Like new condition',
-    shortSpec: '14â€³ OLED Â· Gaming',
+    shortSpec: '14″ OLED · Gaming',
     owner: 'Samir Rao',
     rating: '4.9 (22)',
     location: 'Manhattan, NY',
     image: './assets/product-rog-g14.png',
     specs: [
-      ['Display', '14â€³ 120 Hz OLED'],
+      ['Display', '14″ 120 Hz OLED'],
       ['Best for', 'Gaming'],
     ],
     notes: 'Compact gaming laptop with dedicated graphics and power brick.',
@@ -150,7 +150,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 3825,
     buyPrice: 161415,
     condition: 'Very good condition',
-    shortSpec: 'Full frame Â· 33 MP',
+    shortSpec: 'Full frame · 33 MP',
     owner: 'Maya Chen',
     rating: '4.9 (24)',
     location: 'Brooklyn, NY',
@@ -170,7 +170,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 4080,
     buyPrice: 165665,
     condition: 'Like new condition',
-    shortSpec: 'Full frame Â· 24.2 MP',
+    shortSpec: 'Full frame · 24.2 MP',
     owner: 'Elena Brooks',
     rating: '4.9 (19)',
     location: 'Astoria, NY',
@@ -190,7 +190,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 2380,
     buyPrice: 118915,
     condition: 'Very good condition',
-    shortSpec: 'APS-C Â· 40.2 MP',
+    shortSpec: 'APS-C · 40.2 MP',
     owner: 'Nina Patel',
     rating: '4.9 (31)',
     location: 'Hoboken, NJ',
@@ -210,7 +210,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 2040,
     buyPrice: 35615,
     condition: 'Very good condition',
-    shortSpec: 'TV Â· 825 GB',
+    shortSpec: 'TV · 825 GB',
     owner: 'Marcus Vance',
     rating: '4.8 (27)',
     location: 'Brooklyn, NY',
@@ -230,7 +230,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 1870,
     buyPrice: 33915,
     condition: 'Good condition',
-    shortSpec: 'TV Â· 1 TB',
+    shortSpec: 'TV · 1 TB',
     owner: 'Jordan Lee',
     rating: '4.8 (18)',
     location: 'Manhattan, NY',
@@ -250,7 +250,7 @@ const DEFAULT_PRODUCTS = [
     dailyRate: 1530,
     buyPrice: 23715,
     condition: 'Like new condition',
-    shortSpec: 'Hybrid Â· 64 GB',
+    shortSpec: 'Hybrid · 64 GB',
     owner: 'Maya Chen',
     rating: '4.9 (24)',
     location: 'Brooklyn, NY',
@@ -380,7 +380,7 @@ function isAdminRole(role) {
 function formatInr(amount) {
   const num = Number(amount);
   const safeNum = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
-  return `â‚¹${safeNum.toLocaleString('en-IN')}`;
+  return `₹${safeNum.toLocaleString('en-IN')}`;
 }
 
 function normalizeCategory(cat) {
@@ -868,8 +868,8 @@ function initHomePage() {
 
   if (stepButtons.length > 0 && detailEl) {
     const STEP_DETAILS = [
-      'Filter laptops, cameras, projectors, and consoles by daily â‚¹ rate or compare specs side-by-side before booking.',
-      'Select your start date and rental duration (1â€“30 days) or save up to 20% with curated multi-device bundles on Deals.',
+      'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.',
+      'Select your start date and rental duration (1–30 days) or save up to 20% with curated multi-device bundles on Deals.',
       'Pick up locally or choose courier delivery, use the verified gear, and return it smoothly when your booking ends.',
     ];
     stepButtons.forEach((btn) => {
@@ -1377,7 +1377,7 @@ function initDevicePage() {
   compareBtn?.addEventListener('click', () => {
     if (!currentProduct) return;
     const res = toggleCompareId(currentProduct.id);
-    compareBtn.textContent = res.added ? 'In Compare âœ“' : '+ Compare';
+    compareBtn.textContent = res.added ? 'In Compare ✓' : '+ Compare';
     compareBtn.classList.toggle('btn-outline-sm--active', res.added);
     showMsg(
       res.added
@@ -1433,21 +1433,21 @@ function initDevicePage() {
     currentProduct = product || null;
 
     if (!product) {
-      document.title = 'No devices available â€” rentIT';
+      document.title = 'No devices available — rentIT';
       titleEl.textContent = 'No devices available';
       document.getElementById('device-subtitle').textContent = 'Check back soon or browse the catalog.';
       return;
     }
 
-    document.title = `${product.name} â€” rentIT`;
-    document.getElementById('device-breadcrumb').textContent = `â† ${product.categoryLabel} / DEVICE DETAILS`;
+    document.title = `${product.name} — rentIT`;
+    document.getElementById('device-breadcrumb').textContent = `← ${product.categoryLabel} / DEVICE DETAILS`;
     titleEl.textContent = product.name;
-    document.getElementById('device-subtitle').textContent = `${product.shortSpec} Â· Listed by ${product.owner} Â· ${product.location}`;
+    document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
     document.getElementById('device-condition').textContent = product.condition;
     document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
     document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
     document.getElementById('device-notes').textContent = product.notes;
-    document.getElementById('device-owner').textContent = `${product.owner} Â· ${product.rating}`;
+    document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
     document.getElementById('device-location').textContent = product.location;
 
     const mainImg = document.getElementById('device-main-img');
@@ -1456,7 +1456,7 @@ function initDevicePage() {
     updateDeviceEstimate();
     if (compareBtn) {
       const isCmp = getCompareIds().includes(product.id);
-      compareBtn.textContent = isCmp ? 'In Compare âœ“' : '+ Compare';
+      compareBtn.textContent = isCmp ? 'In Compare ✓' : '+ Compare';
       compareBtn.classList.toggle('btn-outline-sm--active', isCmp);
     }
 
@@ -1703,10 +1703,10 @@ function initListDevicePage() {
 
     if (!name) return showErr('Enter a device name.');
     if (!Number.isFinite(dailyRate) || dailyRate < 100) {
-      return showErr('Daily rental rate must be at least â‚¹100.');
+      return showErr('Daily rental rate must be at least ₹100.');
     }
     if (!Number.isFinite(buyPrice) || buyPrice < 0) {
-      return showErr('Buyout price must be â‚¹0 or greater.');
+      return showErr('Buyout price must be ₹0 or greater.');
     }
 
     const session = getSession();
@@ -1826,14 +1826,14 @@ function initAccountPage() {
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <strong>${escapeHtml(formatInr(balance))}</strong>
-            <button type="button" id="wallet-topup-btn" class="btn-neon-sm">+ Add â‚¹1,000 demo</button>
+            <button type="button" id="wallet-topup-btn" class="btn-neon-sm">+ Add ₹1,000 demo</button>
           </div>
         </div>
       `;
       document.getElementById('wallet-topup-btn')?.addEventListener('click', () => {
         safeStorageSet(WALLET_KEY, { balance: balance + 1000 });
         renderTab();
-        showSiteToast('Added â‚¹1,000 demo credits.');
+        showSiteToast('Added ₹1,000 demo credits.');
       });
       return;
     }
@@ -1853,7 +1853,7 @@ function initAccountPage() {
         <div class="account-item-row">
           <div>
             <div class="account-item-row__title">${escapeHtml(item.name)}</div>
-            <div class="account-item-row__meta">${escapeHtml(item.status)} Â· ${escapeHtml(item.date)}</div>
+            <div class="account-item-row__meta">${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong>${escapeHtml(item.price)}</strong>
@@ -2032,7 +2032,7 @@ function initCartPage() {
                 <div>
                   <p class="eyebrow">${escapeHtml(product.categoryLabel)}</p>
                   <div class="account-item-row__title">${escapeHtml(product.name)}</div>
-                  <div class="account-item-row__meta">${escapeHtml(formatInr(product.dailyRate))}/day Â· Buy ${escapeHtml(formatInr(product.buyPrice))}</div>
+                  <div class="account-item-row__meta">${escapeHtml(formatInr(product.dailyRate))}/day · Buy ${escapeHtml(formatInr(product.buyPrice))}</div>
                 </div>
               </div>
               <div class="cart-item__controls">
@@ -2254,6 +2254,278 @@ function initCartPage() {
   }
 }
 
+// 10. Compare Devices Page
+function initComparePage() {
+  const thead = document.getElementById('compare-thead');
+  const tbody = document.getElementById('compare-tbody');
+  if (!thead || !tbody) return;
+
+  let catalog = getProducts(false);
+  const selectors = [
+    document.getElementById('cmp-slot-0'),
+    document.getElementById('cmp-slot-1'),
+    document.getElementById('cmp-slot-2'),
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const queryIds = (params.get('ids') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+
+  let selectedIds = queryIds.length > 0 ? queryIds : getCompareIds();
+  if (selectedIds.length < 2 && catalog.length >= 2) {
+    selectedIds = [catalog[0].id, catalog[3]?.id || catalog[1].id, ''];
+  } else {
+    while (selectedIds.length < 3) selectedIds.push('');
+  }
+
+  function populateSelectors() {
+    selectors.forEach((sel, idx) => {
+      if (!sel) return;
+      sel.innerHTML =
+        `<option value="">— Select device —</option>` +
+        catalog
+          .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(formatInr(p.dailyRate))}/d)</option>`)
+          .join('');
+      sel.value = selectedIds[idx] || '';
+    });
+  }
+
+  populateSelectors();
+  selectors.forEach((sel, idx) => {
+    sel?.addEventListener('change', () => {
+      selectedIds[idx] = sel.value;
+      safeStorageSet(COMPARE_KEY, [...new Set(selectedIds.filter(Boolean))]);
+      renderComparison();
+    });
+  });
+
+  document.getElementById('compare-reset-btn')?.addEventListener('click', () => {
+    selectedIds = [catalog[0]?.id || '', catalog[1]?.id || '', ''];
+    safeStorageSet(COMPARE_KEY, selectedIds.filter(Boolean));
+    selectors.forEach((sel, i) => {
+      if (sel) sel.value = selectedIds[i] || '';
+    });
+    renderComparison();
+  });
+
+  function renderComparison() {
+    const seen = new Set();
+    const active = selectedIds
+      .filter((id) => {
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((id) => catalog.find((p) => p.id === id))
+      .filter(Boolean);
+
+    if (active.length === 0) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td class="body-muted">Select at least one device above to compare.</td></tr>';
+      return;
+    }
+
+    const lowestRate = Math.min(...active.map((p) => p.dailyRate));
+
+    thead.innerHTML = `
+      <tr>
+        <th>Device</th>
+        ${active
+          .map(
+            (p) => `
+            <th>
+              <div class="compare-device-head">
+                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-device-head__img" />
+                <strong>${escapeHtml(p.name)}</strong>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
+                  <button type="button" class="btn-neon-sm" data-cmp-cart="${escapeHtml(p.id)}">+ Cart</button>
+                </div>
+              </div>
+            </th>
+          `
+          )
+          .join('')}
+      </tr>
+    `;
+
+    const rows = [
+      ['Category', (p) => escapeHtml(p.categoryLabel)],
+      [
+        'Daily rate',
+        (p) =>
+          `<strong>${escapeHtml(formatInr(p.dailyRate))} / day</strong>${
+            p.dailyRate === lowestRate && active.length > 1
+              ? '<span class="best-price-tag">Best rate</span>'
+              : ''
+          }`,
+      ],
+      ['Buy price', (p) => escapeHtml(formatInr(p.buyPrice))],
+      ['Condition', (p) => escapeHtml(p.condition)],
+      ['Highlight', (p) => escapeHtml(p.shortSpec)],
+      ['Owner', (p) => `${escapeHtml(p.owner)} (${escapeHtml(p.rating)})`],
+      ['Location', (p) => escapeHtml(p.location)],
+      [
+        'Specs',
+        (p) =>
+          (p.specs || [])
+            .map(([k, v]) => `${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong>`)
+            .join('<br />') || '—',
+      ],
+    ];
+
+    tbody.innerHTML = rows
+      .map(
+        ([label, fn]) => `
+        <tr>
+          <td>${escapeHtml(label)}</td>
+          ${active.map((p) => `<td>${fn(p)}</td>`).join('')}
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  thead.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cmp-cart]');
+    if (!btn) return;
+    const prod = catalog.find((p) => p.id === btn.dataset.cmpCart);
+    if (prod) {
+      addToCart(prod.id, 'rent', 3);
+      showSiteToast(`Added "${prod.name}" to cart.`);
+    }
+  });
+
+  renderComparison();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      populateSelectors();
+      renderComparison();
+    });
+  }
+}
+
+// 11. Deals & Bundles Page
+function initOffersPage() {
+  const grid = document.getElementById('bundles-grid');
+  if (!grid) return;
+
+  let catalog = getProducts(false);
+  const slider = document.getElementById('bundle-days-slider');
+  const daysLabel = document.getElementById('bundle-days-label');
+
+  const BUNDLES = [
+    {
+      id: 'creator-kit',
+      badge: 'SAVE 15%',
+      title: 'Weekend Creator Kit',
+      desc: 'MacBook Air M3 + Sony a7 IV full-frame camera for shoots and on-site editing.',
+      ids: ['macbook-air-m3', 'sony-a7-iv'],
+      discount: 0.15,
+    },
+    {
+      id: 'movie-night',
+      badge: 'SAVE 20%',
+      title: 'Movie Night Cinema Setup',
+      desc: 'Epson Home Cinema 1080 projector paired with a portable Anker Nebula Capsule 3.',
+      ids: ['epson-home-cinema-1080', 'anker-nebula-capsule-3'],
+      discount: 0.2,
+    },
+    {
+      id: 'student-pack',
+      badge: 'SAVE 15%',
+      title: 'Study & Presentation Pack',
+      desc: 'ThinkPad X1 Carbon Gen 12 + BenQ TH575 projector for hackathons and demos.',
+      ids: ['thinkpad-x1-carbon-gen12', 'benq-th575'],
+      discount: 0.15,
+    },
+    {
+      id: 'game-night',
+      badge: 'SAVE 18%',
+      title: 'Co-Op Game Night Bundle',
+      desc: 'PlayStation 5 + Nintendo Switch OLED so everyone at the party gets a controller.',
+      ids: ['playstation-5', 'nintendo-switch-oled'],
+      discount: 0.18,
+    },
+  ];
+
+  function renderBundles() {
+    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
+    if (daysLabel) daysLabel.textContent = `${days} ${days === 1 ? 'day' : 'days'}`;
+
+    grid.innerHTML = BUNDLES.map((bundle) => {
+      const items = bundle.ids
+        .map((id) => catalog.find((p) => p.id === id))
+        .filter(Boolean);
+      const dailyTotal = items.reduce((s, p) => s + p.dailyRate, 0);
+      const rawTotal = dailyTotal * days;
+      const finalTotal = Math.round(rawTotal * (1 - bundle.discount));
+      const saved = rawTotal - finalTotal;
+
+      return `
+        <article class="bundle-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span class="pill-badge">${escapeHtml(bundle.badge.replace('SAVE ', 'Save '))}</span>
+            <span class="body-muted-sm">Save ${escapeHtml(formatInr(saved))}</span>
+          </div>
+          <h3 class="product-card__title">${escapeHtml(bundle.title)}</h3>
+          <p class="body-muted">${escapeHtml(bundle.desc)}</p>
+          <div class="bundle-card__thumbs">
+            ${items
+              .map(
+                (p) =>
+                  `<img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="bundle-card__thumb" />`
+              )
+              .join('')}
+          </div>
+          <div class="kv-row">
+            <span>${days}-day bundle rate</span>
+            <span><s style="color:#657b6f;margin-right:6px">${escapeHtml(formatInr(rawTotal))}</s><strong>${escapeHtml(formatInr(finalTotal))}</strong></span>
+          </div>
+          <button type="button" class="btn-neon-full" data-bundle-id="${escapeHtml(bundle.id)}">
+            Add bundle (${days} days) to cart
+          </button>
+        </article>
+      `;
+    }).join('');
+  }
+
+  slider?.addEventListener('input', renderBundles);
+
+  grid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bundle-id]');
+    if (!btn) return;
+    const bundle = BUNDLES.find((b) => b.id === btn.dataset.bundleId);
+    if (!bundle) return;
+    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
+    bundle.ids.forEach((id) => addToCart(id, 'rent', days));
+    showSiteToast(`Added "${bundle.title}" (${days}d) to cart.`);
+  });
+
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.copyCode || '';
+      try {
+        await navigator.clipboard?.writeText(code);
+      } catch {
+        // Fallback toast even if clipboard API is unavailable
+      }
+      showSiteToast(`Promo code ${code} copied`);
+    });
+  });
+
+  renderBundles();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderBundles();
+    });
+  }
+}
 
 window.RentitStore = Object.freeze({
   PRODUCTS_KEY,
@@ -2280,12 +2552,52 @@ window.RentitStore = Object.freeze({
   normalizeCategory,
 });
 
+function initSiteFooter() {
+  const shell = document.querySelector('.page-shell');
+  if (!shell || shell.querySelector('.auth-stage') || document.getElementById('site-footer')) return;
+
+  const footer = document.createElement('footer');
+  footer.id = 'site-footer';
+  footer.className = 'site-footer';
+  footer.innerHTML = `
+    <div class="site-footer__inner">
+      <div class="site-footer__brand">
+        <a href="./index.html" class="site-footer__wordmark">rentIT</a>
+        <p class="site-footer__tagline">
+          Peer-to-peer tech rentals and resale across laptops, cameras, projectors, and consoles.
+        </p>
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">Marketplace</span>
+        <a href="./products.html" class="site-footer__link">Browse devices</a>
+        <a href="./offers.html" class="site-footer__link">Deals & bundles</a>
+        <a href="./compare.html" class="site-footer__link">Compare devices</a>
+        <a href="./cart.html" class="site-footer__link">Rental cart</a>
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">Account & support</span>
+        <a href="./list-device.html" class="site-footer__link">List a device</a>
+        <a href="./account.html" class="site-footer__link">My account</a>
+        <a href="./help.html" class="site-footer__link">Help & FAQs</a>
+        <a href="./login.html" class="site-footer__link">Sign in</a>
+      </div>
+    </div>
+    <div class="site-footer__bottom">
+      <span>rentIT Marketplace · Prices in INR (₹)</span>
+      <span>Need help? Visit Help & FAQs</span>
+    </div>
+  `;
+  shell.appendChild(footer);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   applySiteConfig(getSiteConfig());
   if (getApiBase()) {
     syncSiteConfigFromBackend().then(applySiteConfig);
   }
   initHeaderSession();
+  initSiteFooter();
+  initHomePage();
   initLoginPage();
   initRegisterPage();
   initProductsPage();
@@ -2294,4 +2606,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initAccountPage();
   initHelpPage();
   initCartPage();
+  initComparePage();
+  initOffersPage();
 });
