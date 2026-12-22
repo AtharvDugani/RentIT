@@ -473,16 +473,37 @@ function getApiBase() {
   return String(window.RENTIT_CONFIG?.apiBase ?? '').replace(/\/+$/, '');
 }
 
+function getCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) return '';
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return '';
+}
+
 async function apiRequest(path, options = {}) {
   const base = getApiBase();
   if (!base) return null;
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrfToken = getCookie('csrftoken');
+    if (csrfToken && !headers['X-CSRFToken']) {
+      headers['X-CSRFToken'] = csrfToken;
+    }
+  }
   const response = await fetch(`${base}${path}`, {
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
   let payload = null;
   try {
@@ -491,7 +512,7 @@ async function apiRequest(path, options = {}) {
     payload = null;
   }
   if (!response.ok) {
-    const err = new Error(payload?.message || `Request failed (${response.status})`);
+    const err = new Error(payload?.message || payload?.detail || `Request failed (${response.status})`);
     err.status = response.status;
     err.payload = payload;
     throw err;
@@ -832,12 +853,17 @@ function initHomePage() {
   const countEls = document.querySelectorAll('[data-cat-count]');
 
   if (countEls.length > 0) {
-    const catalog = getProducts(false);
-    countEls.forEach((el) => {
-      const cat = el.dataset.catCount;
-      const count = catalog.filter((p) => p.category === cat).length;
-      el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
-    });
+    const updateCounts = (catalog) => {
+      countEls.forEach((el) => {
+        const cat = el.dataset.catCount;
+        const count = catalog.filter((p) => p.category === cat).length;
+        el.textContent = `${count} ${count === 1 ? 'device' : 'devices'}`;
+      });
+    };
+    updateCounts(getProducts(false));
+    if (getApiBase()) {
+      syncProductsFromBackend().then(updateCounts);
+    }
   }
 
   if (stepButtons.length > 0 && detailEl) {
@@ -1071,6 +1097,12 @@ function initLoginPage() {
     googleOpenBtn.addEventListener('click', () => {
       googleModal.hidden = false;
     });
+    googleModal.addEventListener('click', (e) => {
+      if (e.target === googleModal) googleModal.hidden = true;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !googleModal.hidden) googleModal.hidden = true;
+    });
   }
 
   if (googleCancelBtn && googleModal) {
@@ -1094,7 +1126,10 @@ function initProductsPage() {
 
   let catalog = getProducts(false);
   const params = new URLSearchParams(window.location.search);
-  let activeCat = params.get('cat') || 'all';
+  const rawCat = params.get('cat') || 'all';
+  let activeCat = rawCat === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, rawCat)
+    ? rawCat
+    : 'all';
   let priceRange = 'all';
   let sortBy = 'featured';
   let searchQuery = params.get('q') || '';
@@ -1179,6 +1214,7 @@ function initProductsPage() {
       return;
     }
 
+    const compareSet = new Set(getCompareIds());
     grid.innerHTML = list
       .map(
         (p) => `
@@ -1189,12 +1225,43 @@ function initProductsPage() {
           <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
           <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
           <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
-          <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View device</a>
+          <div class="product-card__actions">
+            <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
+            <button type="button" class="btn-neon-sm" data-card-cart="${escapeHtml(p.id)}">+ Cart</button>
+            <button type="button" class="btn-outline-sm${compareSet.has(p.id) ? ' btn-outline-sm--active' : ''}" data-card-compare="${escapeHtml(p.id)}">
+              ${compareSet.has(p.id) ? 'Comparing' : 'Compare'}
+            </button>
+          </div>
         </article>
       `
       )
       .join('');
   }
+
+  grid.addEventListener('click', (e) => {
+    const cartBtn = e.target.closest('[data-card-cart]');
+    if (cartBtn) {
+      const id = cartBtn.dataset.cardCart;
+      const prod = catalog.find((p) => p.id === id);
+      if (prod) {
+        addToCart(prod.id, 'rent', 3);
+        showSiteToast(`Added "${prod.name}" (3 days) to cart.`);
+      }
+      return;
+    }
+
+    const cmpBtn = e.target.closest('[data-card-compare]');
+    if (cmpBtn) {
+      const id = cmpBtn.dataset.cardCompare;
+      const res = toggleCompareId(id);
+      renderProducts();
+      showSiteToast(
+        res.added
+          ? `Added to compare (${res.ids.length}/3).`
+          : 'Removed from comparison.'
+      );
+    }
+  });
 
   function resetAllFilters() {
     activeCat = 'all';
@@ -1273,11 +1340,51 @@ function initDevicePage() {
   let currentProduct = null;
 
   const msgEl = document.getElementById('device-action-msg');
-  function showMsg(text) {
+  function showMsg(text, includeSignInLink = false) {
     if (!msgEl) return;
     msgEl.textContent = text;
+    if (includeSignInLink && !getSession()) {
+      const space = document.createTextNode(' ');
+      const a = document.createElement('a');
+      a.href = './login.html';
+      a.style.textDecoration = 'underline';
+      a.textContent = 'Sign in to save to My account';
+      msgEl.append(space, a);
+    }
     msgEl.hidden = false;
   }
+
+  const daysInput = document.getElementById('device-days-input');
+  const estTotalEl = document.getElementById('device-est-total');
+  const compareBtn = document.getElementById('compare-device-btn');
+
+  function updateDeviceEstimate() {
+    if (!currentProduct || !daysInput || !estTotalEl) return;
+    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput.value) || 1)));
+    estTotalEl.textContent = `${formatInr(currentProduct.dailyRate * days)} total`;
+  }
+
+  daysInput?.addEventListener('input', updateDeviceEstimate);
+
+  document.getElementById('add-to-cart-btn')?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput?.value) || 3)));
+    addToCart(currentProduct.id, 'rent', days);
+    showMsg(`Added ${currentProduct.name} (${days} days) to your rental cart.`);
+    showSiteToast(`Added "${currentProduct.name}" to cart.`);
+  });
+
+  compareBtn?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const res = toggleCompareId(currentProduct.id);
+    compareBtn.textContent = res.added ? 'In Compare ✓' : '+ Compare';
+    compareBtn.classList.toggle('btn-outline-sm--active', res.added);
+    showMsg(
+      res.added
+        ? `${currentProduct.name} added to Compare (${res.ids.length}/3). Open Compare in the menu.`
+        : `${currentProduct.name} removed from Compare.`
+    );
+  });
 
   document.getElementById('request-rental-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
@@ -1287,7 +1394,10 @@ function initDevicePage() {
       price: `${formatInr(currentProduct.dailyRate)} / day`,
       status: 'Requested',
     });
-    showMsg(`Rental request prepared for ${currentProduct.name} (${formatInr(currentProduct.dailyRate)} / day).`);
+    showMsg(
+      `Rental request prepared for ${currentProduct.name} (${formatInr(currentProduct.dailyRate)} / day).`,
+      true
+    );
   });
   document.getElementById('buy-now-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
@@ -1297,7 +1407,10 @@ function initDevicePage() {
       price: formatInr(currentProduct.buyPrice),
       status: 'Order placed',
     });
-    showMsg(`Purchase selected for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
+    showMsg(
+      `Purchase selected for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`,
+      true
+    );
   });
   document.getElementById('make-offer-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
@@ -1307,7 +1420,10 @@ function initDevicePage() {
       price: `${formatInr(currentProduct.dailyRate)} / day`,
       status: 'Saved',
     });
-    showMsg(`Offer prompt opened for ${currentProduct.owner} on ${currentProduct.name}.`);
+    showMsg(
+      `Saved ${currentProduct.name} and prepared offer prompt for ${currentProduct.owner}.`,
+      true
+    );
   });
 
   function renderDevice(catalog) {
@@ -1337,6 +1453,12 @@ function initDevicePage() {
     const mainImg = document.getElementById('device-main-img');
     mainImg.src = sanitizeUrl(product.image);
     mainImg.alt = product.name;
+    updateDeviceEstimate();
+    if (compareBtn) {
+      const isCmp = getCompareIds().includes(product.id);
+      compareBtn.textContent = isCmp ? 'In Compare ✓' : '+ Compare';
+      compareBtn.classList.toggle('btn-outline-sm--active', isCmp);
+    }
 
     const specsEl = document.getElementById('device-specs');
     specsEl.innerHTML = (product.specs || [])
@@ -1372,7 +1494,47 @@ function initDevicePage() {
     } else {
       thumbsEl.hidden = true;
     }
+
+    const relSection = document.getElementById('related-devices-section');
+    const relGrid = document.getElementById('related-devices-grid');
+    if (relSection && relGrid) {
+      const related = catalog
+        .filter((p) => p.id !== product.id)
+        .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category))
+        .slice(0, 3);
+      if (related.length > 0) {
+        relSection.hidden = false;
+        relGrid.innerHTML = related
+          .map(
+            (p) => `
+            <article class="product-card">
+              <div class="product-card__media">
+                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
+              </div>
+              <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
+              <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
+              <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
+              <div class="product-card__actions">
+                <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
+                <button type="button" class="btn-neon-sm" data-rel-cart="${escapeHtml(p.id)}">+ Cart</button>
+              </div>
+            </article>
+          `
+          )
+          .join('');
+      }
+    }
   }
+
+  document.getElementById('related-devices-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rel-cart]');
+    if (!btn) return;
+    const prod = getProducts(false).find((p) => p.id === btn.dataset.relCart);
+    if (prod) {
+      addToCart(prod.id, 'rent', 3);
+      showSiteToast(`Added "${prod.name}" (3 days) to cart.`);
+    }
+  });
 
   renderDevice(getProducts(false));
   if (getApiBase()) {
@@ -1423,6 +1585,7 @@ function initRegisterPage() {
 
   const nameInput = document.getElementById('reg-name');
   const emailInput = document.getElementById('reg-email');
+  const phoneInput = document.getElementById('reg-phone');
   const pwInput = document.getElementById('reg-password');
   const confirmInput = document.getElementById('reg-confirm');
   const toggleBtn = document.getElementById('reg-toggle-pw');
@@ -1445,6 +1608,7 @@ function initRegisterPage() {
 
     const name = nameInput ? nameInput.value.trim() : '';
     const email = emailInput ? emailInput.value.trim() : '';
+    const phone = phoneInput ? phoneInput.value.trim() : '';
     const password = pwInput ? pwInput.value : '';
     const confirm = confirmInput ? confirmInput.value : '';
 
@@ -1455,8 +1619,8 @@ function initRegisterPage() {
       }
     };
 
-    if (!name || !email || !password) return showErr('Fill in name, email, and password.');
-    if (password.length < 6) return showErr('Password must be at least 6 characters.');
+    if (!name || !email || !phone || !password) return showErr('Fill in name, email, phone, and password.');
+    if (password.length < 8) return showErr('Password must be at least 8 characters.');
     if (password !== confirm) return showErr('Passwords do not match.');
 
     if (getApiBase()) {
@@ -1465,7 +1629,7 @@ function initRegisterPage() {
       try {
         const res = await apiRequest('/api/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ name, email, password }),
+          body: JSON.stringify({ name, email, phone, password }),
         });
         const user = res?.user || res || { name, email, role: 'user' };
         saveSession(user.name || name, user.email || email, user.role || 'user');
@@ -1496,6 +1660,14 @@ function initListDevicePage() {
   const successEl = document.getElementById('list-device-success');
   const submitBtn = form.querySelector('button[type="submit"]');
   let isSubmitting = false;
+
+  const listImageSelect = document.getElementById('list-image');
+  const listImgPreview = document.getElementById('list-img-preview');
+  if (listImageSelect && listImgPreview) {
+    listImageSelect.addEventListener('change', () => {
+      listImgPreview.src = sanitizeUrl(listImageSelect.value, './assets/product-macbook-air.png');
+    });
+  }
 
   if (dailyInput && estDaily && estWeekly) {
     dailyInput.addEventListener('input', () => {
@@ -1555,7 +1727,7 @@ function initListDevicePage() {
       condition,
       shortSpec: shortSpec || CATEGORY_LABELS[normalizeCategory(category)],
       owner: session ? session.name : 'Community Member',
-      rating: '★ 5.0 (New)',
+      rating: '5.0 (New)',
       location,
       image,
       gallery: [image],
@@ -1591,6 +1763,11 @@ function initListDevicePage() {
         successEl.hidden = false;
       }
       form.reset();
+      if (listImgPreview && listImageSelect) {
+        listImgPreview.src = sanitizeUrl(listImageSelect.value, './assets/product-macbook-air.png');
+      }
+      if (estDaily) estDaily.textContent = `${formatInr(0)} / day`;
+      if (estWeekly) estWeekly.textContent = formatInr(0);
     } catch (err) {
       showErr(err.message || 'Could not publish device.');
     } finally {
@@ -1627,7 +1804,6 @@ function initAccountPage() {
   };
 
   const tabBtns = document.querySelectorAll('[data-account-tab]');
-  const navLinks = document.querySelectorAll('[data-nav-tab]');
   const panelTitle = document.getElementById('account-panel-title');
   const panelBody = document.getElementById('account-panel-body');
 
@@ -1635,23 +1811,30 @@ function initAccountPage() {
     tabBtns.forEach((b) => {
       b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab);
     });
-    navLinks.forEach((a) => {
-      a.classList.toggle('marketplace-nav__item--active', a.dataset.navTab === activeTab);
-    });
     if (panelTitle) panelTitle.textContent = TAB_TITLES[activeTab] || 'My account';
     if (!panelBody) return;
 
     const activity = getAccountActivity();
     if (activeTab === 'wallet') {
+      const savedBalance = Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance);
+      const balance = Number.isFinite(savedBalance) && savedBalance >= 0 ? savedBalance : 2500;
       panelBody.innerHTML = `
         <div class="account-item-row">
           <div>
             <div class="account-item-row__title">Available RentIT Credits</div>
             <div class="account-item-row__meta">Signed in as ${escapeHtml(session.email)}</div>
           </div>
-          <strong>${escapeHtml(formatInr(2500))}</strong>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <strong>${escapeHtml(formatInr(balance))}</strong>
+            <button type="button" id="wallet-topup-btn" class="btn-neon-sm">+ Add ₹1,000 demo</button>
+          </div>
         </div>
       `;
+      document.getElementById('wallet-topup-btn')?.addEventListener('click', () => {
+        safeStorageSet(WALLET_KEY, { balance: balance + 1000 });
+        renderTab();
+        showSiteToast('Added ₹1,000 demo credits.');
+      });
       return;
     }
 
@@ -1666,25 +1849,68 @@ function initAccountPage() {
 
     panelBody.innerHTML = items
       .map(
-        (item) => `
+        (item, idx) => `
         <div class="account-item-row">
           <div>
             <div class="account-item-row__title">${escapeHtml(item.name)}</div>
             <div class="account-item-row__meta">${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong>${escapeHtml(item.price)}</strong>
+            ${activeTab === 'wishlist' && item.id ? `<button type="button" class="btn-neon-sm" data-wishlist-cart="${escapeHtml(item.id)}">+ Cart</button>` : ''}
             ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>` : ''}
+            <button type="button" class="btn-outline-sm" data-remove-idx="${idx}">Remove</button>
           </div>
         </div>
       `
       )
-      .join('');
+      .join('') +
+      (activeTab === 'notifications' && items.length > 0
+        ? '<div style="margin-top:8px"><button type="button" id="clear-notifications-btn" class="btn-outline-sm">Clear all notifications</button></div>'
+        : '');
   }
+
+  panelBody?.addEventListener('click', (e) => {
+    const wishCartBtn = e.target.closest('[data-wishlist-cart]');
+    if (wishCartBtn) {
+      const id = wishCartBtn.dataset.wishlistCart;
+      const prod = getProducts(false).find((p) => p.id === id);
+      if (prod) {
+        addToCart(prod.id, 'rent', 3);
+        showSiteToast(`Added "${prod.name}" to cart.`);
+      }
+      return;
+    }
+
+    if (e.target.id === 'clear-notifications-btn') {
+      const data = getAccountActivity();
+      data.notifications = [];
+      safeStorageSet(ACCOUNT_KEY, data);
+      renderTab();
+      return;
+    }
+
+    const rmBtn = e.target.closest('[data-remove-idx]');
+    if (!rmBtn) return;
+    const idx = Number(rmBtn.dataset.removeIdx);
+    const data = getAccountActivity();
+    if (Array.isArray(data[activeTab]) && idx >= 0 && idx < data[activeTab].length) {
+      data[activeTab].splice(idx, 1);
+      safeStorageSet(ACCOUNT_KEY, data);
+      renderTab();
+    }
+  });
 
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeTab = btn.dataset.accountTab || 'rentals';
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('tab', activeTab);
+        window.history.replaceState(null, '', nextUrl.toString());
+      } catch {
+        // Ignore history API errors in restricted contexts
+      }
       renderTab();
     });
   });
@@ -1694,6 +1920,17 @@ function initAccountPage() {
 
 // 8. Help & Support Page
 function initHelpPage() {
+  const faqSearch = document.getElementById('faq-search');
+  if (faqSearch) {
+    faqSearch.addEventListener('input', () => {
+      const q = faqSearch.value.trim().toLowerCase();
+      document.querySelectorAll('#faq-list .faq-item').forEach((item) => {
+        const text = item.textContent.toLowerCase();
+        item.hidden = Boolean(q && !text.includes(q));
+      });
+    });
+  }
+
   const form = document.getElementById('support-form');
   if (!form) return;
 
@@ -1741,6 +1978,555 @@ function initHelpPage() {
   });
 }
 
+// 9. Rental Cart & Checkout Page
+function initCartPage() {
+  const listEl = document.getElementById('cart-items-list');
+  if (!listEl) return;
+
+  let catalog = getProducts(false);
+  const emptyEl = document.getElementById('cart-empty');
+  const clearBtn = document.getElementById('clear-cart-btn');
+  const startDateInput = document.getElementById('cart-start-date');
+  const handoffSelect = document.getElementById('cart-handoff');
+  const promoForm = document.getElementById('cart-promo-form');
+  const promoInput = document.getElementById('cart-promo-input');
+  const promoMsg = document.getElementById('cart-promo-msg');
+  const checkoutBtn = document.getElementById('checkout-btn');
+  const statusEl = document.getElementById('checkout-status');
+  const errorEl = document.getElementById('checkout-error');
+
+  if (startDateInput && !startDateInput.value) {
+    startDateInput.value = new Date().toISOString().slice(0, 10);
+  }
+
+  const PROMOS = Object.freeze({ RENT10: 0.1, WEEKEND15: 0.15 });
+  let appliedPromo = '';
+
+  function renderCart() {
+    const rawCart = getCart();
+    const items = rawCart
+      .map((entry) => {
+        const product = catalog.find((p) => p.id === entry.id);
+        return product ? { entry, product } : null;
+      })
+      .filter(Boolean);
+
+    if (items.length !== rawCart.length) {
+      saveCart(items.map((x) => x.entry));
+    }
+
+    if (clearBtn) clearBtn.hidden = items.length === 0;
+    if (emptyEl) emptyEl.hidden = items.length > 0;
+
+    if (items.length === 0) {
+      listEl.innerHTML = '';
+    } else {
+      listEl.innerHTML = items
+        .map(({ entry, product }, idx) => {
+          const linePrice =
+            entry.mode === 'buy' ? product.buyPrice : product.dailyRate * entry.days;
+          return `
+            <div class="cart-item">
+              <div class="cart-item__left">
+                <img src="${escapeHtml(sanitizeUrl(product.image))}" alt="${escapeHtml(product.name)}" class="cart-item__img" />
+                <div>
+                  <p class="eyebrow">${escapeHtml(product.categoryLabel)}</p>
+                  <div class="account-item-row__title">${escapeHtml(product.name)}</div>
+                  <div class="account-item-row__meta">${escapeHtml(formatInr(product.dailyRate))}/day · Buy ${escapeHtml(formatInr(product.buyPrice))}</div>
+                </div>
+              </div>
+              <div class="cart-item__controls">
+                <select class="cart-mini-input" data-cart-mode="${idx}" aria-label="Order type">
+                  <option value="rent" ${entry.mode === 'rent' ? 'selected' : ''}>Rent</option>
+                  <option value="buy" ${entry.mode === 'buy' ? 'selected' : ''}>Buy</option>
+                </select>
+                ${
+                  entry.mode === 'rent'
+                    ? `<input type="number" min="1" max="30" value="${entry.days}" class="cart-mini-input" data-cart-days="${idx}" aria-label="Rental days" /> <span class="body-muted-sm">days</span>`
+                    : ''
+                }
+                <strong>${escapeHtml(formatInr(linePrice))}</strong>
+                <button type="button" class="btn-outline-sm" data-cart-remove="${idx}">Remove</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    const subtotal = items.reduce(
+      (sum, { entry, product }) =>
+        sum + (entry.mode === 'buy' ? product.buyPrice : product.dailyRate * entry.days),
+      0
+    );
+    const hasRentals = items.some(({ entry }) => entry.mode === 'rent');
+    const maxDays = items.reduce(
+      (max, { entry }) => (entry.mode === 'rent' ? Math.max(max, entry.days) : max),
+      0
+    );
+
+    const returnNoteEl = document.getElementById('cart-return-note');
+    if (returnNoteEl) {
+      if (hasRentals && startDateInput?.value) {
+        const dt = new Date(`${startDateInput.value}T00:00:00`);
+        if (!Number.isNaN(dt.getTime())) {
+          dt.setDate(dt.getDate() + maxDays);
+          returnNoteEl.textContent = `Return by ${dt.toISOString().slice(0, 10)} (${maxDays}d max rental)`;
+        }
+      } else {
+        returnNoteEl.textContent = '';
+      }
+    }
+
+    const deliveryFee = items.length > 0 && handoffSelect?.value === 'delivery' ? 150 : 0;
+    const discountRate = PROMOS[appliedPromo] || 0;
+    const discount = Math.round(subtotal * discountRate);
+    const deposit = hasRentals ? Math.round(subtotal * 0.15) : 0;
+    const preWalletTotal = Math.max(0, subtotal + deliveryFee - discount + deposit);
+
+    const session = getSession();
+    const walletWrap = document.getElementById('cart-wallet-wrap');
+    const walletCheckbox = document.getElementById('cart-use-wallet');
+    const walletLabel = document.getElementById('cart-wallet-label');
+    const walletRow = document.getElementById('cart-wallet-row');
+    const savedBalance = Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance);
+    const walletBalance = Number.isFinite(savedBalance) && savedBalance >= 0 ? savedBalance : 2500;
+
+    if (walletWrap && walletLabel) {
+      walletWrap.hidden = !session || items.length === 0 || walletBalance <= 0;
+      walletLabel.textContent = `Apply wallet credits (${formatInr(walletBalance)} available)`;
+    }
+
+    const walletApplied =
+      session && walletCheckbox?.checked && preWalletTotal > 0
+        ? Math.min(walletBalance, preWalletTotal)
+        : 0;
+
+    if (walletRow) walletRow.hidden = walletApplied === 0;
+    const walletDiscountEl = document.getElementById('cart-wallet-discount');
+    if (walletDiscountEl) walletDiscountEl.textContent = `-${formatInr(walletApplied)}`;
+
+    const total = Math.max(0, preWalletTotal - walletApplied);
+
+    document.getElementById('cart-subtotal').textContent = formatInr(subtotal);
+    document.getElementById('cart-delivery').textContent = formatInr(deliveryFee);
+    document.getElementById('cart-discount').textContent = `-${formatInr(discount)}`;
+    document.getElementById('cart-deposit').textContent = formatInr(deposit);
+    document.getElementById('cart-total').textContent = formatInr(total);
+    if (checkoutBtn) checkoutBtn.disabled = items.length === 0;
+    return { walletApplied, walletBalance };
+  }
+
+  listEl.addEventListener('change', (e) => {
+    const modeSel = e.target.closest('[data-cart-mode]');
+    if (modeSel) {
+      const idx = Number(modeSel.dataset.cartMode);
+      const cart = getCart();
+      if (cart[idx]) {
+        cart[idx].mode = modeSel.value === 'buy' ? 'buy' : 'rent';
+        saveCart(cart);
+        renderCart();
+      }
+      return;
+    }
+
+    const daysInp = e.target.closest('[data-cart-days]');
+    if (daysInp) {
+      const idx = Number(daysInp.dataset.cartDays);
+      const cart = getCart();
+      if (cart[idx]) {
+        cart[idx].days = Math.max(1, Math.min(30, Math.round(Number(daysInp.value) || 1)));
+        saveCart(cart);
+        renderCart();
+      }
+    }
+  });
+
+  listEl.addEventListener('click', (e) => {
+    const rmBtn = e.target.closest('[data-cart-remove]');
+    if (!rmBtn) return;
+    const idx = Number(rmBtn.dataset.cartRemove);
+    const cart = getCart();
+    cart.splice(idx, 1);
+    saveCart(cart);
+    renderCart();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    appliedPromo = '';
+    if (promoInput) promoInput.value = '';
+    if (promoMsg) promoMsg.hidden = true;
+    const walletCb = document.getElementById('cart-use-wallet');
+    if (walletCb) walletCb.checked = false;
+    saveCart([]);
+    renderCart();
+  });
+
+  startDateInput?.addEventListener('change', renderCart);
+  handoffSelect?.addEventListener('change', renderCart);
+  document.getElementById('cart-use-wallet')?.addEventListener('change', renderCart);
+
+  promoForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = (promoInput?.value || '').trim().toUpperCase();
+    if (!code) {
+      appliedPromo = '';
+      if (promoMsg) promoMsg.hidden = true;
+      renderCart();
+      return;
+    }
+    if (PROMOS[code]) {
+      appliedPromo = code;
+      if (promoMsg) {
+        promoMsg.textContent = `Applied ${code} (${Math.round(PROMOS[code] * 100)}% off).`;
+        promoMsg.hidden = false;
+      }
+    } else if (promoMsg) {
+      promoMsg.textContent = 'Invalid promo code. Try RENT10 or WEEKEND15.';
+      promoMsg.hidden = false;
+    }
+    renderCart();
+  });
+
+  checkoutBtn?.addEventListener('click', () => {
+    if (statusEl) statusEl.hidden = true;
+    if (errorEl) errorEl.hidden = true;
+    const items = getCart();
+    if (items.length === 0) return;
+
+    const session = getSession();
+    if (!session) {
+      if (errorEl) {
+        errorEl.innerHTML =
+          'Please <a href="./login.html" style="text-decoration:underline">sign in</a> to confirm your booking.';
+        errorEl.hidden = false;
+      }
+      return;
+    }
+
+    items.forEach((entry) => {
+      const prod = catalog.find((p) => p.id === entry.id);
+      if (!prod) return;
+      if (entry.mode === 'buy') {
+        recordAccountActivity('orders', {
+          id: prod.id,
+          name: prod.name,
+          price: formatInr(prod.buyPrice),
+          status: 'Confirmed purchase',
+        });
+      } else {
+        recordAccountActivity('rentals', {
+          id: prod.id,
+          name: `${prod.name} (${entry.days}d)`,
+          price: formatInr(prod.dailyRate * entry.days),
+          status: `Booked from ${startDateInput?.value || 'today'}`,
+        });
+      }
+    });
+
+    const walletSummary = renderCart();
+    if (walletSummary && walletSummary.walletApplied > 0) {
+      safeStorageSet(WALLET_KEY, {
+        balance: Math.max(0, walletSummary.walletBalance - walletSummary.walletApplied),
+      });
+    }
+
+    appliedPromo = '';
+    if (promoInput) promoInput.value = '';
+    if (promoMsg) promoMsg.hidden = true;
+    const walletCb = document.getElementById('cart-use-wallet');
+    if (walletCb) walletCb.checked = false;
+    saveCart([]);
+    renderCart();
+    if (statusEl) {
+      statusEl.innerHTML =
+        'Booking confirmed. View your items under <a href="./account.html?tab=rentals" style="text-decoration:underline">My rentals</a>.';
+      statusEl.hidden = false;
+    }
+  });
+
+  renderCart();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderCart();
+    });
+  }
+}
+
+// 10. Compare Devices Page
+function initComparePage() {
+  const thead = document.getElementById('compare-thead');
+  const tbody = document.getElementById('compare-tbody');
+  if (!thead || !tbody) return;
+
+  let catalog = getProducts(false);
+  const selectors = [
+    document.getElementById('cmp-slot-0'),
+    document.getElementById('cmp-slot-1'),
+    document.getElementById('cmp-slot-2'),
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const queryIds = (params.get('ids') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+
+  let selectedIds = queryIds.length > 0 ? queryIds : getCompareIds();
+  if (selectedIds.length < 2 && catalog.length >= 2) {
+    selectedIds = [catalog[0].id, catalog[3]?.id || catalog[1].id, ''];
+  } else {
+    while (selectedIds.length < 3) selectedIds.push('');
+  }
+
+  function populateSelectors() {
+    selectors.forEach((sel, idx) => {
+      if (!sel) return;
+      sel.innerHTML =
+        `<option value="">— Select device —</option>` +
+        catalog
+          .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(formatInr(p.dailyRate))}/d)</option>`)
+          .join('');
+      sel.value = selectedIds[idx] || '';
+    });
+  }
+
+  populateSelectors();
+  selectors.forEach((sel, idx) => {
+    sel?.addEventListener('change', () => {
+      selectedIds[idx] = sel.value;
+      safeStorageSet(COMPARE_KEY, [...new Set(selectedIds.filter(Boolean))]);
+      renderComparison();
+    });
+  });
+
+  document.getElementById('compare-reset-btn')?.addEventListener('click', () => {
+    selectedIds = [catalog[0]?.id || '', catalog[1]?.id || '', ''];
+    safeStorageSet(COMPARE_KEY, selectedIds.filter(Boolean));
+    selectors.forEach((sel, i) => {
+      if (sel) sel.value = selectedIds[i] || '';
+    });
+    renderComparison();
+  });
+
+  function renderComparison() {
+    const seen = new Set();
+    const active = selectedIds
+      .filter((id) => {
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((id) => catalog.find((p) => p.id === id))
+      .filter(Boolean);
+
+    if (active.length === 0) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td class="body-muted">Select at least one device above to compare.</td></tr>';
+      return;
+    }
+
+    const lowestRate = Math.min(...active.map((p) => p.dailyRate));
+
+    thead.innerHTML = `
+      <tr>
+        <th>Device</th>
+        ${active
+          .map(
+            (p) => `
+            <th>
+              <div class="compare-device-head">
+                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-device-head__img" />
+                <strong>${escapeHtml(p.name)}</strong>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
+                  <button type="button" class="btn-neon-sm" data-cmp-cart="${escapeHtml(p.id)}">+ Cart</button>
+                </div>
+              </div>
+            </th>
+          `
+          )
+          .join('')}
+      </tr>
+    `;
+
+    const rows = [
+      ['Category', (p) => escapeHtml(p.categoryLabel)],
+      [
+        'Daily rate',
+        (p) =>
+          `<strong>${escapeHtml(formatInr(p.dailyRate))} / day</strong>${
+            p.dailyRate === lowestRate && active.length > 1
+              ? '<span class="best-price-tag">Best rate</span>'
+              : ''
+          }`,
+      ],
+      ['Buy price', (p) => escapeHtml(formatInr(p.buyPrice))],
+      ['Condition', (p) => escapeHtml(p.condition)],
+      ['Highlight', (p) => escapeHtml(p.shortSpec)],
+      ['Owner', (p) => `${escapeHtml(p.owner)} (${escapeHtml(p.rating)})`],
+      ['Location', (p) => escapeHtml(p.location)],
+      [
+        'Specs',
+        (p) =>
+          (p.specs || [])
+            .map(([k, v]) => `${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong>`)
+            .join('<br />') || '—',
+      ],
+    ];
+
+    tbody.innerHTML = rows
+      .map(
+        ([label, fn]) => `
+        <tr>
+          <td>${escapeHtml(label)}</td>
+          ${active.map((p) => `<td>${fn(p)}</td>`).join('')}
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  thead.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cmp-cart]');
+    if (!btn) return;
+    const prod = catalog.find((p) => p.id === btn.dataset.cmpCart);
+    if (prod) {
+      addToCart(prod.id, 'rent', 3);
+      showSiteToast(`Added "${prod.name}" to cart.`);
+    }
+  });
+
+  renderComparison();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      populateSelectors();
+      renderComparison();
+    });
+  }
+}
+
+// 11. Deals & Bundles Page
+function initOffersPage() {
+  const grid = document.getElementById('bundles-grid');
+  if (!grid) return;
+
+  let catalog = getProducts(false);
+  const slider = document.getElementById('bundle-days-slider');
+  const daysLabel = document.getElementById('bundle-days-label');
+
+  const BUNDLES = [
+    {
+      id: 'creator-kit',
+      badge: 'SAVE 15%',
+      title: 'Weekend Creator Kit',
+      desc: 'MacBook Air M3 + Sony a7 IV full-frame camera for shoots and on-site editing.',
+      ids: ['macbook-air-m3', 'sony-a7-iv'],
+      discount: 0.15,
+    },
+    {
+      id: 'movie-night',
+      badge: 'SAVE 20%',
+      title: 'Movie Night Cinema Setup',
+      desc: 'Epson Home Cinema 1080 projector paired with a portable Anker Nebula Capsule 3.',
+      ids: ['epson-home-cinema-1080', 'anker-nebula-capsule-3'],
+      discount: 0.2,
+    },
+    {
+      id: 'student-pack',
+      badge: 'SAVE 15%',
+      title: 'Study & Presentation Pack',
+      desc: 'ThinkPad X1 Carbon Gen 12 + BenQ TH575 projector for hackathons and demos.',
+      ids: ['thinkpad-x1-carbon-gen12', 'benq-th575'],
+      discount: 0.15,
+    },
+    {
+      id: 'game-night',
+      badge: 'SAVE 18%',
+      title: 'Co-Op Game Night Bundle',
+      desc: 'PlayStation 5 + Nintendo Switch OLED so everyone at the party gets a controller.',
+      ids: ['playstation-5', 'nintendo-switch-oled'],
+      discount: 0.18,
+    },
+  ];
+
+  function renderBundles() {
+    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
+    if (daysLabel) daysLabel.textContent = `${days} ${days === 1 ? 'day' : 'days'}`;
+
+    grid.innerHTML = BUNDLES.map((bundle) => {
+      const items = bundle.ids
+        .map((id) => catalog.find((p) => p.id === id))
+        .filter(Boolean);
+      const dailyTotal = items.reduce((s, p) => s + p.dailyRate, 0);
+      const rawTotal = dailyTotal * days;
+      const finalTotal = Math.round(rawTotal * (1 - bundle.discount));
+      const saved = rawTotal - finalTotal;
+
+      return `
+        <article class="bundle-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span class="pill-badge">${escapeHtml(bundle.badge.replace('SAVE ', 'Save '))}</span>
+            <span class="body-muted-sm">Save ${escapeHtml(formatInr(saved))}</span>
+          </div>
+          <h3 class="product-card__title">${escapeHtml(bundle.title)}</h3>
+          <p class="body-muted">${escapeHtml(bundle.desc)}</p>
+          <div class="bundle-card__thumbs">
+            ${items
+              .map(
+                (p) =>
+                  `<img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="bundle-card__thumb" />`
+              )
+              .join('')}
+          </div>
+          <div class="kv-row">
+            <span>${days}-day bundle rate</span>
+            <span><s style="color:#657b6f;margin-right:6px">${escapeHtml(formatInr(rawTotal))}</s><strong>${escapeHtml(formatInr(finalTotal))}</strong></span>
+          </div>
+          <button type="button" class="btn-neon-full" data-bundle-id="${escapeHtml(bundle.id)}">
+            Add bundle (${days} days) to cart
+          </button>
+        </article>
+      `;
+    }).join('');
+  }
+
+  slider?.addEventListener('input', renderBundles);
+
+  grid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bundle-id]');
+    if (!btn) return;
+    const bundle = BUNDLES.find((b) => b.id === btn.dataset.bundleId);
+    if (!bundle) return;
+    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
+    bundle.ids.forEach((id) => addToCart(id, 'rent', days));
+    showSiteToast(`Added "${bundle.title}" (${days}d) to cart.`);
+  });
+
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.copyCode || '';
+      try {
+        await navigator.clipboard?.writeText(code);
+      } catch {
+        // Fallback toast even if clipboard API is unavailable
+      }
+      showSiteToast(`Promo code ${code} copied`);
+    });
+  });
+
+  renderBundles();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderBundles();
+    });
+  }
+}
+
 window.RentitStore = Object.freeze({
   PRODUCTS_KEY,
   SITE_CONFIG_KEY,
@@ -1766,12 +2552,52 @@ window.RentitStore = Object.freeze({
   normalizeCategory,
 });
 
+function initSiteFooter() {
+  const shell = document.querySelector('.page-shell');
+  if (!shell || shell.querySelector('.auth-stage') || document.getElementById('site-footer')) return;
+
+  const footer = document.createElement('footer');
+  footer.id = 'site-footer';
+  footer.className = 'site-footer';
+  footer.innerHTML = `
+    <div class="site-footer__inner">
+      <div class="site-footer__brand">
+        <a href="./index.html" class="site-footer__wordmark">rentIT</a>
+        <p class="site-footer__tagline">
+          Peer-to-peer tech rentals and resale across laptops, cameras, projectors, and consoles.
+        </p>
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">Marketplace</span>
+        <a href="./products.html" class="site-footer__link">Browse devices</a>
+        <a href="./offers.html" class="site-footer__link">Deals & bundles</a>
+        <a href="./compare.html" class="site-footer__link">Compare devices</a>
+        <a href="./cart.html" class="site-footer__link">Rental cart</a>
+      </div>
+      <div class="site-footer__col">
+        <span class="site-footer__heading">Account & support</span>
+        <a href="./list-device.html" class="site-footer__link">List a device</a>
+        <a href="./account.html" class="site-footer__link">My account</a>
+        <a href="./help.html" class="site-footer__link">Help & FAQs</a>
+        <a href="./login.html" class="site-footer__link">Sign in</a>
+      </div>
+    </div>
+    <div class="site-footer__bottom">
+      <span>rentIT Marketplace · Prices in INR (₹)</span>
+      <span>Need help? Visit Help & FAQs</span>
+    </div>
+  `;
+  shell.appendChild(footer);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   applySiteConfig(getSiteConfig());
   if (getApiBase()) {
     syncSiteConfigFromBackend().then(applySiteConfig);
   }
   initHeaderSession();
+  initSiteFooter();
+  initHomePage();
   initLoginPage();
   initRegisterPage();
   initProductsPage();
@@ -1779,4 +2605,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initListDevicePage();
   initAccountPage();
   initHelpPage();
+  initCartPage();
+  initComparePage();
+  initOffersPage();
 });

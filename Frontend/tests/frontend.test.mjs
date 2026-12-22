@@ -24,12 +24,13 @@ function createStorageMock() {
   };
 }
 
-function loadRentitStore() {
+function loadRentitStore(overrides = {}) {
   const localStorage = createStorageMock();
   const window = {
     location: { search: '', href: '' },
   };
   const document = {
+    cookie: overrides.cookie || '',
     addEventListener() {},
     querySelector() {
       return null;
@@ -45,6 +46,7 @@ function loadRentitStore() {
     window,
     document,
     localStorage,
+    fetch: overrides.fetch,
     URL,
     URLSearchParams,
     console,
@@ -53,7 +55,10 @@ function loadRentitStore() {
   };
   window.window = window;
 
-  const code = fs.readFileSync(path.join(frontendDir, 'script.js'), 'utf8');
+  let code = fs.readFileSync(path.join(frontendDir, 'script.js'), 'utf8');
+  if (overrides.apiBase) {
+    code = code.replace("apiBase: '',", `apiBase: '${overrides.apiBase}',`);
+  }
   vm.runInNewContext(code, context, { filename: 'Frontend/script.js' });
   return { Store: window.RentitStore, localStorage };
 }
@@ -149,6 +154,33 @@ test('normalizeSiteConfig preserves defaults, sanitizes images, and drops unknow
   assert.equal(cfg.brand.wordmark, 'rentIT Pro');
   assert.equal('extraEvilKey' in cfg.brand, false);
   assert.equal(cfg.home.heroImage, './assets/hero-gear.png');
+});
+
+test('apiRequest sends X-CSRFToken on mutating requests and parses DRF detail errors', async () => {
+  const calls = [];
+  const { Store } = loadRentitStore({
+    apiBase: 'http://127.0.0.1:8000',
+    cookie: 'sessionid=abc; csrftoken=csrf_12345',
+    async fetch(url, opts) {
+      calls.push({ url, opts });
+      return {
+        ok: false,
+        status: 403,
+        async json() {
+          return { detail: 'Authentication credentials were not provided.' };
+        },
+      };
+    },
+  });
+
+  await assert.rejects(
+    () => Store.apiRequest('/api/orders/', { method: 'POST', body: '{}' }),
+    /Authentication credentials were not provided\./
+  );
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].opts.credentials, 'include');
+  assert.equal(calls[0].opts.headers['X-CSRFToken'], 'csrf_12345');
 });
 
 test('all local HTML href/src asset links resolve and public pages do not expose admin routes', () => {
