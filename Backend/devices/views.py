@@ -268,3 +268,273 @@ def _apply_product_payload(device, data, creating=False, require_gallery_min=Fal
         for k, v in specs:
             spec_details[k.lower().replace(' ', '_')] = v
 
+    raw_deposit = data.get('securityDeposit')
+    try:
+        deposit_val = Decimal(str(raw_deposit)) if raw_deposit not in (None, '') else Decimal(str(pricing_check['security_deposit']))
+    except (InvalidOperation, TypeError, ValueError):
+        deposit_val = Decimal(str(pricing_check['security_deposit']))
+
+    published = data.get('published', True) is not False
+
+    device.slug = slug
+    device.title = name
+    device.category = category
+    device.rental_price = daily_rate
+    device.monthly_rate = Decimal(str(pricing_check['recommended_monthly']))
+    device.original_price = original_price if original_price > 0 else buy_price
+    device.sale_price = buy_price
+    device.security_deposit = max(Decimal('0.00'), deposit_val)
+    device.age_months = age_months
+    device.device_condition = cond_code
+    device.condition_display = condition_text
+    device.description = (data.get('shortSpec') or '').strip() or cat_name.upper()
+    device.owner_display = (data.get('owner') or '').strip() or 'RentIT Verified'
+    device.owner_rating = (data.get('rating') or '').strip() or '★ 5.0 (1)'
+    device.location = (data.get('location') or '').strip() or 'India'
+    device.image_url = image
+    device.gallery = gallery
+    device.specs = specs
+    device.spec_details = spec_details
+    device.condition_description = (data.get('notes') or '').strip()
+    device.listing_type = 'BOTH'
+    device.status = 'ACTIVE' if published else 'HIDDEN'
+    return None
+
+
+def _merge_site_config(raw):
+    merged = {}
+    incoming = raw if isinstance(raw, dict) else {}
+    for key, val in DEFAULT_SITE_CONFIG.items():
+        if isinstance(val, dict):
+            sub_in = incoming.get(key) if isinstance(incoming.get(key), dict) else {}
+            merged[key] = {
+                sub_k: (sub_in[sub_k].strip() if isinstance(sub_in.get(sub_k), str) and sub_in[sub_k].strip() else sub_v)
+                for sub_k, sub_v in val.items()
+            }
+        elif isinstance(val, bool):
+            merged[key] = bool(incoming.get(key, val))
+        else:
+            inc_val = incoming.get(key)
+            merged[key] = inc_val.strip() if isinstance(inc_val, str) and inc_val.strip() else val
+    return merged
+
+
+class CategoryListCreateAPIView(APIView):
+
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsAdminUser()]
+        return [AllowAny()]
+
+    def get(self, request):
+        categories = Category.objects.all()
+        serializer = CategorySerializer(categories, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = CategorySerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class DeviceListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get(self, request):
+        devices = Device.objects.select_related('category', 'owner').filter(status='ACTIVE')
+
+        cat = (request.query_params.get('cat') or '').strip().lower()
+        if cat and cat != 'all':
+            cat_name = cat.replace('-', ' ')
+            devices = devices.filter(category__category_name__iexact=cat_name)
+
+        q = (request.query_params.get('q') or '').strip()
+        if q:
+            devices = devices.filter(
+                Q(title__icontains=q)
+                | Q(description__icontains=q)
+                | Q(category__category_name__icontains=q)
+            )
+
+        price = (request.query_params.get('price') or '').strip()
+        if price == 'low':
+            devices = devices.filter(rental_price__lte=250)
+        elif price == 'mid':
+            devices = devices.filter(rental_price__gt=250, rental_price__lte=500)
+        elif price == 'high':
+            devices = devices.filter(rental_price__gt=500)
+
+        sort = (request.query_params.get('sort') or 'featured').strip()
+        sort_map = {
+            'price-asc': ('rental_price', 'device_id'),
+            'price-desc': ('-rental_price', 'device_id'),
+            'name-asc': ('title', 'device_id'),
+        }
+        devices = devices.order_by(*sort_map.get(sort, ('device_id',)))
+
+        serializer = DeviceSerializer(devices, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = DeviceSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(owner=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class IsOwnerOrAdmin(BasePermission):
+
+    def has_object_permission(self, request, view, obj):
+        if is_admin_user(request.user):
+            return True
+        return obj.owner == request.user
+
+
+class DeviceDetailAPIView(APIView):
+
+    def get_permissions(self):
+        if self.request.method in ['PUT', 'DELETE']:
+            return [IsAuthenticated(), IsOwnerOrAdmin()]
+        return [AllowAny()]
+
+    def get(self, request, pk):
+        device = _resolve_device_by_ref(pk)
+        serializer = DeviceSerializer(device)
+        return Response(serializer.data)
+
+    def put(self, request, pk):
+        device = _resolve_device_by_ref(pk)
+        self.check_object_permissions(request, device)
+        serializer = DeviceSerializer(device, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        device = _resolve_device_by_ref(pk)
+        self.check_object_permissions(request, device)
+        ok, (msg, code) = _delete_device_safely(device)
+        return Response({'message': msg}, status=code)
+
+
+class ProductListCreateAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        include_hidden = request.query_params.get('includeHidden') == 'true' and is_admin_user(request.user)
+        qs = Device.objects.select_related('category', 'owner').exclude(status='DELETED').order_by('device_id')
+        if not include_hidden:
+            qs = qs.filter(status='ACTIVE')
+            data = [_product_to_frontend_dict(d) for d in qs]
+            return Response([item for item in data if item.get('available', True)])
+        return Response([_product_to_frontend_dict(d) for d in qs])
+
+    def post(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Please sign in to list a device.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        device = Device(owner=request.user)
+        require_gallery = not is_admin_user(request.user)
+        err = _apply_product_payload(
+            device,
+            request.data,
+            creating=True,
+            require_gallery_min=require_gallery,
+        )
+        if err:
+            return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+        if not is_admin_user(request.user):
+            device.status = 'ACTIVE'
+            if not (request.data.get('owner') or '').strip():
+                device.owner_display = request.user.name
+        device.save()
+        Notification.objects.create(
+            user=request.user,
+            device=device,
+            title=f"{device.title}: Live listing",
+            price_text=f"₹{int(round(float(device.rental_price or 0))):,} / day",
+            status='Live listing',
+        )
+        return Response(_product_to_frontend_dict(device), status=status.HTTP_201_CREATED)
+
+
+class ProductDetailAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, ref):
+        device = _resolve_device_by_ref(ref)
+        return Response(_product_to_frontend_dict(device))
+
+    def put(self, request, ref):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        device = _resolve_device_by_ref(ref)
+        if not is_admin_user(request.user) and device.owner_id != request.user.user_id:
+            return Response({'message': 'Owner or admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        err = _apply_product_payload(device, request.data, creating=False, require_gallery_min=False)
+        if err:
+            return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+        device.save()
+        return Response(_product_to_frontend_dict(device))
+
+    def delete(self, request, ref):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        device = _resolve_device_by_ref(ref)
+        if not is_admin_user(request.user) and device.owner_id != request.user.user_id:
+            return Response({'message': 'Owner or admin permissions required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        ok, (msg, code) = _delete_device_safely(device)
+        return Response({'message': msg}, status=code)
+
+
+class DeviceImageUploadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        files = request.FILES.getlist('images') or ([request.FILES['image']] if 'image' in request.FILES else [])
+        if not files:
+            return Response(
+                {'message': 'Select one or more JPG, PNG, or WEBP product photos to upload.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(files) > 6:
+            return Response(
+                {'message': 'You can upload up to 6 images at once.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        upload_dir = Path(settings.MEDIA_ROOT) / 'devices'
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        saved_urls = []
+
+        for f in files:
+            if f.size > MAX_IMAGE_UPLOAD_BYTES:
+                return Response(
+                    {'message': f'"{f.name}" exceeds the 5 MB image limit.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                f.seek(0)
+                with Image.open(f) as img:
+                    fmt = (img.format or '').upper()
+                    img.verify()
+            except (UnidentifiedImageError, OSError, ValueError):
+                return Response(
+                    {'message': f'"{f.name}" is not a valid image file.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if fmt not in ALLOWED_IMAGE_FORMATS:
+                return Response(
+                    {'message': f'"{f.name}" must be JPG, PNG, or WEBP.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            ext = ALLOWED_IMAGE_FORMATS[fmt]
