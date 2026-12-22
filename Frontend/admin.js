@@ -562,12 +562,19 @@
         })
         .filter(([k, v]) => k && v);
 
+      const existingProd = editingProductId
+        ? products.find((p) => p.id === editingProductId)
+        : null;
+
       const normalized = Store.normalizeProduct({
         id: rawId,
         name: rawName,
         category: document.getElementById('prod-cat').value,
         dailyRate,
         buyPrice,
+        originalPrice: existingProd?.originalPrice || buyPrice || dailyRate * 120,
+        ageMonths: existingProd?.ageMonths ?? 6,
+        securityDeposit: existingProd?.securityDeposit || 0,
         condition: document.getElementById('prod-condition').value,
         shortSpec: document.getElementById('prod-short').value,
         owner: document.getElementById('prod-owner').value,
@@ -576,6 +583,7 @@
         image: safeImage,
         gallery: galleryList,
         specs,
+        specDetails: existingProd?.specDetails || {},
         notes: document.getElementById('prod-notes').value,
         published: document.getElementById('prod-published').checked,
       });

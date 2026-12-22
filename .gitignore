@@ -10,3 +10,6 @@ Backend/.env
 
 # SQLite database
 Backend/db.sqlite3
+
+# Uploaded user media
+Backend/media/
