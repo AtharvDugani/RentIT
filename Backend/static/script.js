@@ -1298,3 +1298,263 @@ function updateAuthNavigation() {
         ['./account.html?tab=wishlist', 'Wishlist'],
         ['./account.html?tab=messages', 'Messages / Chat'],
         ['./account.html?tab=notifications', 'Notifications'],
+        ['./account.html?tab=profile', 'Profile settings'],
+        ...(isAdminRole(session.role) ? [['./admin.html', 'Admin Console']] : []),
+      ];
+      navItems.forEach(([href, label]) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.className = 'profile-dropdown__item';
+        a.setAttribute('data-dropdown-nav', 'true');
+        a.textContent = label;
+        if (signOutBtnEl && signOutBtnEl.parentNode === dropdown) {
+          dropdown.insertBefore(a, signOutBtnEl);
+        } else {
+          dropdown.appendChild(a);
+        }
+      });
+    } else {
+      dropdown.hidden = true;
+    }
+  }
+
+  const drawer = document.getElementById('mobile-drawer');
+  if (drawer) renderMobileDrawerLinks(drawer);
+
+  const footer = document.getElementById('site-footer');
+  if (footer) renderFooterContent(footer);
+}
+
+async function performSignOut() {
+  if (getApiBase()) {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session regardless
+    }
+  }
+  clearSession();
+  updateAuthNavigation();
+  if (window.location.pathname.endsWith('account.html') || window.location.pathname.endsWith('admin.html')) {
+    window.location.href = './index.html';
+    return;
+  }
+  showSiteToast('Signed out cleanly.');
+}
+
+async function syncAuthSessionWithBackend() {
+  if (!getApiBase()) return;
+  try {
+    const me = await apiRequest('/api/auth/me', { method: 'GET' });
+    const user = me?.user || me;
+    if (user && user.email) {
+      saveSession(user.name || 'User', user.email, user.role || 'user', user.wallet_balance);
+      updateAuthNavigation();
+    }
+  } catch (err) {
+    if (err && err.status === 401 && getSession()) {
+      clearSession();
+      updateAuthNavigation();
+    }
+  }
+}
+
+function initHeaderSession() {
+  const profileBtn = document.getElementById('profile-menu-btn');
+  const dropdown = document.getElementById('profile-dropdown');
+  const signOutBtn = document.getElementById('sign-out-btn');
+
+  updateAuthNavigation();
+
+  if (profileBtn && profileBtn.tagName === 'BUTTON') {
+    profileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!getSession()) {
+        window.location.href = './login.html';
+        return;
+      }
+      if (dropdown) dropdown.hidden = !dropdown.hidden;
+    });
+    document.addEventListener('click', (e) => {
+      const wrap = profileBtn.closest('.profile-menu-wrap');
+      if (dropdown && !dropdown.hidden && wrap && !wrap.contains(e.target)) {
+        dropdown.hidden = true;
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dropdown && !dropdown.hidden) dropdown.hidden = true;
+    });
+  }
+
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', performSignOut);
+  }
+
+  initMobileDrawer();
+  updateCartBadge();
+}
+
+function initMobileDrawer() {
+  const header = document.querySelector('.site-header');
+  const actions = document.querySelector('.site-header__actions');
+  if (!header || !actions || document.getElementById('mobile-menu-btn')) return;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'mobile-menu-btn';
+  btn.className = 'mobile-menu-btn';
+  btn.setAttribute('aria-label', 'Toggle navigation menu');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML =
+    '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+  const drawer = document.createElement('nav');
+  drawer.id = 'mobile-drawer';
+  drawer.className = 'mobile-drawer';
+  drawer.setAttribute('aria-label', 'Mobile navigation');
+  drawer.hidden = true;
+  renderMobileDrawerLinks(drawer);
+
+  actions.appendChild(btn);
+  header.appendChild(drawer);
+
+  btn.addEventListener('click', () => {
+    const nextOpen = drawer.hidden;
+    drawer.hidden = !nextOpen;
+    btn.setAttribute('aria-expanded', String(nextOpen));
+  });
+}
+
+// Cart & Wishlist & Compare State
+function getCart() {
+  const parsed = safeJsonParse(safeStorageGet(CART_KEY), null);
+  return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === 'string') : [];
+}
+
+function saveCart(items) {
+  safeStorageSet(CART_KEY, items);
+  updateCartBadge();
+}
+
+function addToCart(productId, mode = 'rent', days = DEFAULT_MIN_DAYS, extra = {}) {
+  const list = getCart();
+  const safeDays = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Math.round(Number(days) || DEFAULT_MIN_DAYS)));
+  const existing = list.find((item) => item.id === productId && item.mode === mode);
+  if (existing) {
+    if (mode === 'rent') existing.days = safeDays;
+    if (extra.endDate) existing.endDate = extra.endDate;
+  } else {
+    list.push({
+      id: productId,
+      mode: mode === 'buy' ? 'buy' : 'rent',
+      days: safeDays,
+      endDate: extra.endDate || addDaysToIso(getEstimatedDeliveryDateStr(), safeDays),
+      bundleTitle: extra.bundleTitle || '',
+    });
+  }
+  saveCart(list);
+}
+
+function updateCartBadge() {
+  const count = getCart().length;
+  document.querySelectorAll('#nav-cart-badge').forEach((badge) => {
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+  });
+}
+
+function getCompareIds() {
+  const parsed = safeJsonParse(safeStorageGet(COMPARE_KEY), null);
+  return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string').slice(0, 3) : [];
+}
+
+function toggleCompareId(productId, catalog = getProducts(false)) {
+  const target = catalog.find((p) => p.id === productId);
+  if (!target) return { added: false, ids: getCompareIds(), error: 'Device not found.' };
+
+  const ids = getCompareIds().filter((id) => catalog.some((p) => p.id === id));
+  const idx = ids.indexOf(productId);
+  if (idx >= 0) {
+    ids.splice(idx, 1);
+    safeStorageSet(COMPARE_KEY, ids);
+    return { added: false, ids };
+  }
+
+  const firstItem = ids.length > 0 ? catalog.find((p) => p.id === ids[0]) : null;
+  if (firstItem && firstItem.category !== target.category) {
+    return {
+      added: false,
+      ids,
+      categoryConflict: true,
+      error: `Compare only allows same-category devices. Currently comparing ${firstItem.categoryLabel}; clear compare to switch to ${target.categoryLabel}.`,
+    };
+  }
+
+  if (ids.length >= 3) ids.shift();
+  ids.push(productId);
+  safeStorageSet(COMPARE_KEY, ids);
+  return { added: true, ids };
+}
+
+function getAccountActivity() {
+  const fallback = { rentals: [], orders: [], owner_orders: [], listings: [], wishlist: [], notifications: [] };
+  const parsed = safeJsonParse(safeStorageGet(ACCOUNT_KEY), null);
+  if (!parsed) return fallback;
+  return {
+    rentals: Array.isArray(parsed.rentals) ? parsed.rentals : [],
+    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+    owner_orders: Array.isArray(parsed.owner_orders) ? parsed.owner_orders : [],
+    listings: Array.isArray(parsed.listings) ? parsed.listings : [],
+    wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+  };
+}
+
+function recordAccountActivity(bucket, item) {
+  if (!getSession()) return;
+  const data = getAccountActivity();
+  if (!Array.isArray(data[bucket])) return;
+  data[bucket].unshift({
+    id: String(item.id || ''),
+    order_id: item.order_id || Date.now(),
+    name: String(item.name || ''),
+    price: String(item.price || ''),
+    status: String(item.status || ''),
+    status_code: String(item.status_code || ''),
+    date: String(item.date || new Date().toLocaleDateString('en-IN')),
+  });
+  data.notifications.unshift({
+    id: String(item.id || ''),
+    name: `${item.name}: ${item.status}`,
+    price: String(item.price || ''),
+    status: 'New',
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  safeStorageSet(ACCOUNT_KEY, data);
+}
+
+function isWishlisted(productId) {
+  const act = getAccountActivity();
+  return act.wishlist.some((w) => w.id === productId);
+}
+
+async function toggleWishlistItem(product) {
+  if (!product) return false;
+  const act = getAccountActivity();
+  const exists = act.wishlist.some((w) => w.id === product.id);
+  if (getApiBase() && getSession()) {
+    try {
+      if (exists) {
+        await apiRequest(`/api/account/wishlist/${encodeURIComponent(product.id)}`, { method: 'DELETE' });
+      } else {
+        await apiRequest('/api/account/wishlist', {
+          method: 'POST',
+          body: JSON.stringify({ device: product.id }),
+        });
+      }
+    } catch {
+      // Fallback to local tracking if not logged in
+    }
+  }
+  if (exists) {
+    act.wishlist = act.wishlist.filter((w) => w.id !== product.id);
