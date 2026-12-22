@@ -268,3 +268,273 @@ class OrderListCreateAPIView(APIView):
             )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
+
+def _prepare_cart_items(data):
+    raw_items = data.get('items')
+    if not isinstance(raw_items, list) or len(raw_items) == 0:
+        return None, 'Your cart is empty.'
+
+    handoff = (data.get('handoff') or 'pickup').strip().lower()
+    promo_code = (data.get('promoCode') or '').strip().upper()
+    use_wallet = bool(data.get('useWallet'))
+    requested_end_str = (data.get('endDate') or data.get('requestedEndDate') or '').strip()
+
+    est_delivery = _estimated_delivery_date()
+    prepared = []
+    rental_subtotal = Decimal('0.00')
+    sale_subtotal = Decimal('0.00')
+    deposit_total = Decimal('0.00')
+
+    for raw in raw_items:
+        ref = raw.get('id') or raw.get('device')
+        if not ref:
+            continue
+        device = _resolve_device(ref)
+        if device.status != 'ACTIVE':
+            return None, f'"{device.title}" is currently unavailable.'
+
+        mode = (raw.get('mode') or 'rent').strip().lower()
+        if mode not in ('rent', 'buy'):
+            mode = 'rent'
+
+        if mode == 'buy':
+            line_total = device.sale_price or Decimal('0.00')
+            if line_total <= 0:
+                return None, f'"{device.title}" is not available to buy.'
+            sale_subtotal += line_total
+            prepared.append({
+                'device': device,
+                'order_type': 'SALE',
+                'days': None,
+                'end_date': None,
+                'rental_charge': line_total,
+                'deposit': Decimal('0.00'),
+            })
+        else:
+            item_end = raw.get('endDate') or requested_end_str
+            end_dt, days, err = _parse_rental_end_date(
+                item_end,
+                raw.get('days'),
+                base_delivery_date=est_delivery,
+            )
+            if err:
+                return None, err
+
+            quote = calculate_rental_quote(device, days, handoff='pickup')
+            line_rental = Decimal(str(quote['rental_charge']))
+            line_deposit = Decimal(str(quote['security_deposit']))
+            rental_subtotal += line_rental
+            deposit_total += line_deposit
+            prepared.append({
+                'device': device,
+                'order_type': 'RENTAL',
+                'days': days,
+                'end_date': end_dt,
+                'rental_charge': line_rental,
+                'deposit': line_deposit,
+            })
+
+    if not prepared:
+        return None, 'No valid items found in cart.'
+
+    subtotal = rental_subtotal + sale_subtotal
+    delivery_fee = Decimal('150.00') if handoff == 'delivery' else Decimal('0.00')
+    discount_rate = PROMO_RATES.get(promo_code, Decimal('0.00'))
+    promo_discount = (subtotal * discount_rate).quantize(Decimal('0.01'))
+    total_due = max(Decimal('0.00'), subtotal + delivery_fee - promo_discount + deposit_total)
+
+    return {
+        'prepared': prepared,
+        'handoff': handoff,
+        'promo_code': promo_code,
+        'discount_rate': discount_rate,
+        'use_wallet': use_wallet,
+        'est_delivery': est_delivery,
+        'subtotal': subtotal,
+        'delivery_fee': delivery_fee,
+        'promo_discount': promo_discount,
+        'deposit_total': deposit_total,
+        'total_due': total_due,
+    }, None
+
+
+def _execute_prepared_checkout(user, summary, payment_method='GATEWAY', gateway_order_id='', gateway_payment_id=''):
+    prepared = summary['prepared']
+    seen_device_ids = set()
+    for item in prepared:
+        dev = Device.objects.select_for_update().get(pk=item['device'].pk)
+        if dev.pk in seen_device_ids:
+            return None, (
+                f'Duplicate entry for "{dev.title}" in cart. You can book one unit per device.',
+                status.HTTP_409_CONFLICT,
+            )
+        seen_device_ids.add(dev.pk)
+        conflict_err = _check_device_bookable(dev, user)
+        if conflict_err:
+            return None, (conflict_err, status.HTTP_409_CONFLICT)
+
+    wallet_used = Decimal('0.00')
+    if summary['use_wallet'] and user.wallet_balance > 0:
+        wallet_used = min(user.wallet_balance, summary['total_due'])
+        user.wallet_balance = (user.wallet_balance - wallet_used).quantize(Decimal('0.01'))
+        user.save(update_fields=['wallet_balance'])
+
+    remaining_payable = max(Decimal('0.00'), summary['total_due'] - wallet_used)
+    created_orders = []
+    remaining_wallet_alloc = wallet_used
+    delivery_fee = summary['delivery_fee']
+    discount_rate = summary['discount_rate']
+    handoff = summary['handoff']
+    est_delivery = summary['est_delivery']
+    promo_code = summary['promo_code']
+
+    for idx, item in enumerate(prepared):
+        item_total = item['rental_charge'] + item['deposit'] + (delivery_fee if idx == 0 else Decimal('0.00'))
+        item_promo = (item['rental_charge'] * discount_rate).quantize(Decimal('0.01'))
+        net_item = max(Decimal('0.00'), item_total - item_promo)
+        item_wallet = min(remaining_wallet_alloc, net_item)
+        remaining_wallet_alloc -= item_wallet
+
+        order = Order.objects.create(
+            device=item['device'],
+            customer=user,
+            order_type=item['order_type'],
+            agreed_price=item['rental_charge'],
+            rental_charge=item['rental_charge'],
+            security_deposit=item['deposit'],
+            delivery_fee=delivery_fee if idx == 0 else Decimal('0.00'),
+            promo_discount=item_promo,
+            wallet_used=item_wallet,
+            promo_code=promo_code if item_promo > 0 else '',
+            handoff_method='COURIER' if handoff == 'delivery' else 'PICKUP',
+            status='PENDING' if item['order_type'] == 'RENTAL' else 'CONFIRMED',
+            start_date=None,
+            end_date=item['end_date'],
+            requested_end_date=item['end_date'],
+            rental_days=item['days'],
+        )
+
+        if item_wallet > 0:
+            _record_wallet_tx(
+                user,
+                order,
+                'RENTAL_PAYMENT' if item['order_type'] == 'RENTAL' else 'PURCHASE_PAYMENT',
+                item_wallet,
+                'WALLET',
+                f"{item['device'].title} checkout (Order #{order.order_id})",
+            )
+
+        Payment.objects.create(
+            order=order,
+            user=user,
+            amount=net_item,
+            payment_type=f"{'RENTAL' if item['order_type'] == 'RENTAL' else 'PURCHASE'}_{payment_method}"[:30],
+            paid_at=timezone.now(),
+            status='SUCCESS',
+        )
+        Delivery.objects.create(
+            order=order,
+            method='COURIER' if handoff == 'delivery' else 'PICKUP',
+            direction='TO_CUSTOMER',
+            status='PENDING',
+            estimated_delivery_date=est_delivery,
+        )
+
+        status_text = (
+            f"Request submitted ({item['days']}d, starts on delivery)"
+            if item['order_type'] == 'RENTAL'
+            else 'Order confirmed'
+        )
+        Notification.objects.create(
+            user=user,
+            device=item['device'],
+            title=f"{item['device'].title}: {status_text}",
+            price_text=f"₹{int(round(float(item['rental_charge']))):,}",
+            status='Pending Approval' if item['order_type'] == 'RENTAL' else 'Confirmed',
+        )
+        if item['device'].owner_id != user.user_id:
+            Notification.objects.create(
+                user=item['device'].owner,
+                device=item['device'],
+                title=f"Booking request for {item['device'].title} (Order #{order.order_id})",
+                price_text=f"₹{int(round(float(item['rental_charge']))):,}",
+                status='Action required',
+            )
+        created_orders.append(order.order_id)
+
+    return {
+        'created_orders': created_orders,
+        'wallet_used': wallet_used,
+        'remaining_payable': remaining_payable,
+        'gateway_order_id': gateway_order_id,
+        'gateway_payment_id': gateway_payment_id,
+    }, None
+
+
+class CartCheckoutAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        summary, err = _prepare_cart_items(request.data)
+        if err:
+            return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            UserModel = get_user_model()
+            user = UserModel.objects.select_for_update().get(pk=request.user.pk)
+            res, exec_err = _execute_prepared_checkout(user, summary, payment_method='DIRECT')
+            if exec_err:
+                return Response({'message': exec_err[0]}, status=exec_err[1])
+
+        return Response(
+            {
+                'message': f"Submitted booking #{', #'.join(str(x) for x in res['created_orders'])}. Rental period begins when delivery is confirmed.",
+                'order_ids': res['created_orders'],
+                'estimated_delivery_date': summary['est_delivery'].isoformat(),
+                'subtotal': float(summary['subtotal']),
+                'delivery_fee': float(summary['delivery_fee']),
+                'promo_discount': float(summary['promo_discount']),
+                'wallet_used': float(res['wallet_used']),
+                'deposit': float(summary['deposit_total']),
+                'total_payable': float(res['remaining_payable']),
+                'wallet_balance': float(user.wallet_balance),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CheckoutInitiateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        summary, err = _prepare_cart_items(request.data)
+        if err:
+            return Response({'message': err}, status=status.HTTP_400_BAD_REQUEST)
+
+        seen_ids = set()
+        for item in summary['prepared']:
+            dev = item['device']
+            if dev.pk in seen_ids:
+                return Response(
+                    {'message': f'Duplicate entry for "{dev.title}" in cart. You can book one unit per device.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            seen_ids.add(dev.pk)
+            conflict_err = _check_device_bookable(dev, request.user)
+            if conflict_err:
+                return Response({'message': conflict_err}, status=status.HTTP_409_CONFLICT)
+
+        method = (request.data.get('payment_method') or 'UPI').strip().upper()
+        if method not in ('UPI', 'NETBANKING', 'CARD_TOKENIZED', 'WALLET'):
+            method = 'UPI'
+
+        user_wallet = Decimal(str(request.user.wallet_balance or 0))
+        wallet_used = min(user_wallet, summary['total_due']) if summary['use_wallet'] and user_wallet > 0 else Decimal('0.00')
+        payable = max(Decimal('0.00'), summary['total_due'] - wallet_used)
+
+        snapshot = [
+            {
+                'device_id': item['device'].device_id,
+                'slug': item['device'].slug,
+                'name': item['device'].title,
+                'mode': 'buy' if item['order_type'] == 'SALE' else 'rent',
