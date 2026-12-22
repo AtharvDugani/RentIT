@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Rental cart — rentIT</title>
+    <title>Rental cart &amp; checkout — rentIT</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -47,8 +47,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -73,7 +73,6 @@
           <a href="./cart.html" class="marketplace-nav__item marketplace-nav__item--active">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -91,9 +90,9 @@
           <div class="page-body__inner">
             <div class="page-intro">
               <p class="eyebrow">Booking bag</p>
-              <h1 class="page-intro__title">Rental cart & checkout</h1>
+              <h1 class="page-intro__title">Rental cart &amp; checkout</h1>
               <p class="page-intro__subtitle">
-                Adjust rental duration, switch between renting or buying, apply promo codes, and confirm your booking.
+                Rental duration begins on confirmed delivery. Select your expected return date (15 days to 6 months).
               </p>
             </div>
 
@@ -110,7 +109,7 @@
                   <p class="body-muted">Your cart is empty. Add laptops, cameras, projectors, or consoles to get started.</p>
                   <div style="margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap">
                     <a href="./products.html" class="btn-neon-sm">Browse devices</a>
-                    <a href="./offers.html" class="btn-outline-sm">View bundle deals</a>
+                    <a href="./offers.html" class="btn-outline-sm">View setup bundles</a>
                   </div>
                 </div>
               </div>
@@ -120,16 +119,26 @@
                 <h2 class="card-heading">Booking details</h2>
 
                 <div class="form-field">
-                  <label class="form-label" for="cart-start-date">Rental start date</label>
-                  <input id="cart-start-date" type="date" class="form-input" />
+                  <span class="form-label">Rental start date</span>
+                  <div id="cart-delivery-start-note" class="date-chip-readonly">
+                    Starts on confirmed delivery
+                  </div>
+                  <span class="body-muted-sm">
+                    Rental period begins only when the product is delivered to you.
+                  </span>
+                </div>
+
+                <div id="cart-end-date-wrap" class="form-field">
+                  <label class="form-label" for="cart-end-date">Expected rental end date *</label>
+                  <input id="cart-end-date" type="date" class="form-input" />
                   <span id="cart-return-note" class="body-muted-sm"></span>
                 </div>
 
                 <div class="form-field">
                   <label class="form-label" for="cart-handoff">Pickup / delivery</label>
                   <select id="cart-handoff" class="form-input">
-                    <option value="pickup">Local pickup (Free)</option>
                     <option value="delivery">Doorstep courier (₹150)</option>
+                    <option value="pickup">Local handoff pickup (Free)</option>
                   </select>
                 </div>
 
@@ -157,7 +166,7 @@
 
                 <div class="kv-list">
                   <div class="kv-row">
-                    <span>Items subtotal</span>
+                    <span>Rental / items charge</span>
                     <strong id="cart-subtotal">₹0</strong>
                   </div>
                   <div class="kv-row">
@@ -168,13 +177,13 @@
                     <span>Promo discount</span>
                     <strong id="cart-discount">-₹0</strong>
                   </div>
+                  <div class="kv-row">
+                    <span>Refundable security deposit</span>
+                    <strong id="cart-deposit">₹0</strong>
+                  </div>
                   <div class="kv-row" id="cart-wallet-row" hidden>
                     <span>Wallet credits applied</span>
                     <strong id="cart-wallet-discount">-₹0</strong>
-                  </div>
-                  <div class="kv-row">
-                    <span>Refundable deposit</span>
-                    <strong id="cart-deposit">₹0</strong>
                   </div>
                   <div class="section-divider"></div>
                   <div class="kv-row">
@@ -184,15 +193,67 @@
                 </div>
 
                 <button type="button" id="checkout-btn" class="btn-neon-full">
-                  Confirm booking
+                  Proceed to payment
                 </button>
                 <div id="checkout-status" class="status-banner status-banner--success" hidden></div>
                 <div id="checkout-error" class="status-banner status-banner--error" hidden></div>
+                <div id="checkout-receipt" class="pricing-highlight-box" hidden></div>
               </aside>
             </div>
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Verified Checkout Payment Gateway Modal -->
+    <div id="checkout-payment-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="chk-modal-title">
+        <p class="eyebrow" id="chk-modal-ref">Secure Payment Checkout</p>
+        <h2 id="chk-modal-title" class="modal-card__title">Complete your payment</h2>
+        <div id="chk-modal-summary" class="pricing-highlight-box"></div>
+
+        <div id="chk-method-section">
+          <div class="account-tabs" role="tablist" aria-label="Payment method">
+            <button type="button" class="account-tab-btn account-tab-btn--active" data-chk-method="UPI">UPI</button>
+            <button type="button" class="account-tab-btn" data-chk-method="NETBANKING">NetBanking</button>
+            <button type="button" class="account-tab-btn" data-chk-method="CARD_TOKENIZED">Card</button>
+          </div>
+
+          <div id="chk-panel-upi" class="form-field" style="margin-top: 10px">
+            <label class="form-label" for="chk-upi-id">UPI ID / VPA *</label>
+            <input id="chk-upi-id" type="text" class="form-input" placeholder="name@okaxis / phone@ybl" value="demo@okaxis" />
+          </div>
+
+          <div id="chk-panel-netbanking" class="form-field" style="margin-top: 10px" hidden>
+            <label class="form-label" for="chk-bank-select">Select bank *</label>
+            <select id="chk-bank-select" class="form-input">
+              <option value="HDFC Bank">HDFC Bank</option>
+              <option value="ICICI Bank">ICICI Bank</option>
+              <option value="State Bank of India">State Bank of India</option>
+              <option value="Axis Bank">Axis Bank</option>
+              <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+            </select>
+          </div>
+
+          <div id="chk-panel-card" class="form-field" style="margin-top: 10px" hidden>
+            <label class="form-label" for="chk-card-holder">Name on card (tokenized by gateway) *</label>
+            <input id="chk-card-holder" type="text" class="form-input" placeholder="Alex Rivera" />
+            <div class="form-grid-2" style="margin-top: 8px">
+              <input id="chk-card-last4" type="text" maxlength="4" class="form-input" placeholder="Last 4 digits (e.g. 4242)" value="4242" />
+              <input id="chk-card-network" type="text" class="form-input" value="VISA · Tokenized" readonly />
+            </div>
+            <span class="body-muted-sm">Full card numbers and CVVs are never collected or stored by RentIT servers.</span>
+          </div>
+        </div>
+
+        <div id="chk-modal-error" class="status-banner status-banner--error" hidden></div>
+
+        <div class="modal-card__actions">
+          <button type="button" id="chk-pay-confirm-btn" class="btn-neon-sm">Pay &amp; verify</button>
+          <button type="button" id="chk-pay-fail-btn" class="btn-outline-sm">Simulate declined</button>
+          <button type="button" id="chk-pay-cancel-btn" class="btn-outline-sm">Cancel</button>
+        </div>
+      </div>
     </div>
 
     <script src="./script.js"></script>

@@ -14,7 +14,6 @@
   </head>
   <body>
     <div class="page-shell">
-      <!-- Header -->
       <header class="site-header">
         <div class="site-header__inner">
           <a href="./index.html" class="site-logo" aria-label="rentIT home">
@@ -48,8 +47,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -65,7 +64,6 @@
         </div>
       </header>
 
-      <!-- Marketplace Navigation -->
       <nav class="marketplace-nav" aria-label="Marketplace">
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
@@ -75,7 +73,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item marketplace-nav__item--active auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -88,7 +85,6 @@
         </div>
       </nav>
 
-      <!-- Account Workspace -->
       <main class="page-main">
         <section class="page-body">
           <div class="page-body__inner">
@@ -96,40 +92,84 @@
               <p class="eyebrow">Account workspace</p>
               <h1 id="account-heading" class="page-intro__title">My account</h1>
               <p id="account-subtitle" class="page-intro__subtitle">
-                Manage your rentals, purchases, listings, wishlist, and wallet.
+                Manage your dashboard, rentals, incoming requests, listings, wishlist, wallet, and profile.
               </p>
             </div>
 
-            <!-- Shown if signed out -->
             <div id="account-guest-card" class="surface-card" hidden>
               <h2 class="card-heading">Sign in required</h2>
               <p class="body-muted">
-                Sign in to view your active rentals, orders, listings, wallet balance, and notifications.
+                Sign in to view your dashboard, rentals, listings, wallet balance, and profile settings.
               </p>
-              <div>
-                <a href="./login.html" class="btn-neon-sm">Go to sign in</a>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap">
+                <a href="./login.html" class="btn-neon-sm">Sign in</a>
+                <a href="./register.html" class="btn-outline-sm">Get started</a>
               </div>
             </div>
 
-            <!-- Shown when signed in -->
             <div id="account-signed-in" class="account-stack" hidden>
               <div class="account-tabs" role="tablist" aria-label="Account sections">
+                <button type="button" class="account-tab-btn" data-account-tab="dashboard">Dashboard</button>
                 <button type="button" class="account-tab-btn" data-account-tab="rentals">My rentals</button>
                 <button type="button" class="account-tab-btn" data-account-tab="orders">My orders</button>
                 <button type="button" class="account-tab-btn" data-account-tab="listings">My listings</button>
                 <button type="button" class="account-tab-btn" data-account-tab="wishlist">Wishlist</button>
-                <button type="button" class="account-tab-btn" data-account-tab="wallet">Wallet</button>
+                <button type="button" class="account-tab-btn" data-account-tab="messages">Messages</button>
                 <button type="button" class="account-tab-btn" data-account-tab="notifications">Notifications</button>
+                <button type="button" class="account-tab-btn" data-account-tab="profile">Profile</button>
               </div>
 
               <div class="surface-card">
-                <h2 id="account-panel-title" class="card-heading">My rentals</h2>
+                <h2 id="account-panel-title" class="card-heading">Dashboard</h2>
                 <div id="account-panel-body" class="account-list"></div>
               </div>
             </div>
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Wallet Payment Checkout Modal -->
+    <div id="wallet-checkout-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wallet-checkout-title">
+        <p class="eyebrow">Verified payment checkout</p>
+        <h2 id="wallet-checkout-title" class="modal-card__title">Add money to wallet</h2>
+        <p id="wallet-checkout-summary" class="modal-card__desc"></p>
+
+        <div class="form-field">
+          <label class="form-label" for="wallet-method-select">Select payment method</label>
+          <select id="wallet-method-select" class="form-input">
+            <option value="UPI">UPI (GPay / PhonePe / BHIM)</option>
+            <option value="NETBANKING">NetBanking</option>
+            <option value="CARD_TOKENIZED">Credit / Debit Card (Gateway Tokenized)</option>
+          </select>
+        </div>
+
+        <p class="body-muted-sm">
+          Card numbers and CVVs are never stored on RentIT servers. Balance updates only after server-side gateway verification.
+        </p>
+
+        <div id="wallet-checkout-error" class="status-banner status-banner--error" hidden></div>
+
+        <div class="modal-card__actions">
+          <button type="button" id="wallet-pay-confirm-btn" class="btn-neon-sm">Complete verified payment</button>
+          <button type="button" id="wallet-pay-fail-btn" class="btn-outline-sm">Simulate declined</button>
+          <button type="button" id="wallet-pay-cancel-btn" class="btn-outline-sm">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal for Permanent Deletion -->
+    <div id="account-confirm-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="acc-confirm-title">
+        <p class="eyebrow">Confirmation required</p>
+        <h2 id="acc-confirm-title" class="modal-card__title">Confirm action</h2>
+        <p id="acc-confirm-desc" class="modal-card__desc"></p>
+        <div class="modal-card__actions">
+          <button type="button" id="acc-confirm-ok" class="btn-neon-sm">Confirm</button>
+          <button type="button" id="acc-confirm-cancel" class="btn-outline-sm">Cancel</button>
+        </div>
+      </div>
     </div>
 
     <script src="./script.js"></script>
