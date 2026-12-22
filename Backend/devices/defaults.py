@@ -538,3 +538,168 @@ SEED_BUNDLES = [
         'device_slugs': ['playstation-5'],
         'accessories': [
             {'name': 'Extra DualSense Wireless Controller', 'dailyRate': 20},
+            {'name': 'Dual Controller Charging Station', 'dailyRate': 10},
+            {'name': 'Wireless Gaming Headset', 'dailyRate': 18},
+        ],
+        'discount_percent': 18,
+    },
+    {
+        'slug': 'photography-shoot-setup',
+        'title': 'Photography & Video Shoot Setup',
+        'intended_use': 'Photography setup',
+        'description': 'Sony a7 IV full-frame kit bundled with a carbon tripod, dual-slot fast charger, and 128 GB V90 SD cards.',
+        'category': 'Cameras',
+        'primary_device_slug': 'sony-a7-iv',
+        'device_slugs': ['sony-a7-iv'],
+        'accessories': [
+            {'name': 'Compact Fluid-Head Tripod', 'dailyRate': 25},
+            {'name': '128 GB UHS-II V90 SD Card Pair', 'dailyRate': 18},
+            {'name': 'Weatherproof Camera Sling Bag', 'dailyRate': 14},
+        ],
+        'discount_percent': 15,
+    },
+    {
+        'slug': 'presentation-cinema-setup',
+        'title': 'Presentation & Cinema Setup',
+        'intended_use': 'Presentation setup',
+        'description': 'Epson Home Cinema 1080 Full HD projector paired with a portable 100″ screen, tripod mount, and wireless presenter.',
+        'category': 'Projectors',
+        'primary_device_slug': 'epson-home-cinema-1080',
+        'device_slugs': ['epson-home-cinema-1080'],
+        'accessories': [
+            {'name': '100″ Foldable Projector Screen', 'dailyRate': 22},
+            {'name': 'Height-Adjustable Projector Tripod', 'dailyRate': 15},
+            {'name': 'Wireless Presentation Clicker + 5m HDMI', 'dailyRate': 10},
+        ],
+        'discount_percent': 20,
+    },
+]
+
+
+def seed_default_catalog():
+    from accounts.models import User
+    from devices.models import Bundle, Category, Device, SiteConfiguration
+
+    demo_user, created = User.objects.get_or_create(
+        email='demo.user@rentit.in',
+        defaults={
+            'name': 'Demo User',
+            'phone': '9000000000',
+            'address': 'Bengaluru, IN',
+            'role': 'CUSTOMER',
+        },
+    )
+    if created:
+        demo_user.set_password('demo1234')
+        demo_user.save()
+
+    admin_user, admin_created = User.objects.get_or_create(
+        email='admin@rentit.in',
+        defaults={
+            'name': 'RentIT Admin',
+            'phone': '9000000099',
+            'address': 'Mumbai, IN',
+            'role': 'ADMIN',
+            'is_staff': True,
+        },
+    )
+    if admin_created:
+        admin_user.set_password('admin1234')
+        admin_user.save()
+
+    # Grant Django admin model permissions for RentIT apps to ADMIN user
+    from django.contrib.auth.models import Permission
+    rentit_perms = Permission.objects.filter(
+        content_type__app_label__in=['accounts', 'devices', 'orders', 'payments', 'delivery', 'disputes']
+    )
+    if rentit_perms.exists():
+        admin_user.user_permissions.add(*rentit_perms)
+
+    super_user, super_created = User.objects.get_or_create(
+        email='superadmin@rentit.in',
+        defaults={
+            'name': 'RentIT Superadmin',
+            'phone': '9000000100',
+            'address': 'Mumbai, IN',
+            'role': 'SUPERADMIN',
+            'is_staff': True,
+            'is_superuser': True,
+        },
+    )
+    if super_created:
+        super_user.set_password('superadmin1234')
+        super_user.save()
+
+    owners = {}
+    for email, name, phone, address in SEED_OWNERS:
+        owner, owner_created = User.objects.get_or_create(
+            email=email,
+            defaults={'name': name, 'phone': phone, 'address': address},
+        )
+        if owner_created:
+            owner.set_unusable_password()
+            owner.save(update_fields=['password'])
+        owners[email] = owner
+
+    categories = {}
+    for cat_name in ('Laptops', 'Cameras', 'Gaming Consoles', 'Projectors'):
+        cat, _ = Category.objects.get_or_create(category_name=cat_name)
+        categories[cat_name] = cat
+
+    created_count = 0
+    devices_by_slug = {}
+    for item in SEED_DEVICES:
+        dev, dev_created = Device.objects.update_or_create(
+            slug=item['slug'],
+            defaults={
+                'title': item['title'],
+                'description': item['description'],
+                'device_condition': item['device_condition'],
+                'condition_display': item['condition_display'],
+                'condition_description': item['condition_description'],
+                'listing_type': 'BOTH',
+                'owner': owners[item['owner_email']],
+                'owner_display': item['owner_display'],
+                'location': item['location'],
+                'category': categories[item['category']],
+                'rental_price': item['rental_price'],
+                'monthly_rate': item['monthly_rate'],
+                'original_price': item['original_price'],
+                'sale_price': item['sale_price'],
+                'security_deposit': item['security_deposit'],
+                'age_months': item['age_months'],
+                'image_url': item['image_url'],
+                'gallery': item['gallery'],
+                'specs': item['specs'],
+                'spec_details': item['spec_details'],
+                'owner_rating': item['owner_rating'],
+                'status': 'ACTIVE',
+            },
+        )
+        devices_by_slug[item['slug']] = dev
+        if dev_created:
+            created_count += 1
+
+    for b_item in SEED_BUNDLES:
+        primary_dev = devices_by_slug.get(b_item['primary_device_slug'])
+        bundle, _ = Bundle.objects.update_or_create(
+            slug=b_item['slug'],
+            defaults={
+                'title': b_item['title'],
+                'intended_use': b_item['intended_use'],
+                'description': b_item['description'],
+                'category': categories[b_item['category']],
+                'primary_device': primary_dev,
+                'accessories': b_item['accessories'],
+                'discount_percent': b_item['discount_percent'],
+                'is_active': True,
+            },
+        )
+        bundle_devs = [devices_by_slug[s] for s in b_item['device_slugs'] if s in devices_by_slug]
+        bundle.devices.set(bundle_devs)
+
+    SiteConfiguration.objects.get_or_create(
+        key='default',
+        defaults={'config': DEFAULT_SITE_CONFIG},
+    )
+    return created_count
