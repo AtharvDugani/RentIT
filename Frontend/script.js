@@ -1425,11 +1425,10 @@ function initMobileDrawer() {
   });
 }
 
+// Cart & Wishlist & Compare State
 function getCart() {
   const parsed = safeJsonParse(safeStorageGet(CART_KEY), null);
-  return Array.isArray(parsed)
-    ? parsed.filter((item) => item && typeof item.id === 'string')
-    : [];
+  return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === 'string') : [];
 }
 
 function saveCart(items) {
@@ -1437,14 +1436,21 @@ function saveCart(items) {
   updateCartBadge();
 }
 
-function addToCart(productId, mode = 'rent', days = 3) {
+function addToCart(productId, mode = 'rent', days = DEFAULT_MIN_DAYS, extra = {}) {
   const list = getCart();
-  const safeDays = Math.max(1, Math.min(30, Math.round(Number(days) || 3)));
+  const safeDays = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Math.round(Number(days) || DEFAULT_MIN_DAYS)));
   const existing = list.find((item) => item.id === productId && item.mode === mode);
   if (existing) {
-    if (mode === 'rent') existing.days = Math.min(30, existing.days + safeDays);
+    if (mode === 'rent') existing.days = safeDays;
+    if (extra.endDate) existing.endDate = extra.endDate;
   } else {
-    list.push({ id: productId, mode: mode === 'buy' ? 'buy' : 'rent', days: safeDays });
+    list.push({
+      id: productId,
+      mode: mode === 'buy' ? 'buy' : 'rent',
+      days: safeDays,
+      endDate: extra.endDate || addDaysToIso(getEstimatedDeliveryDateStr(), safeDays),
+      bundleTitle: extra.bundleTitle || '',
+    });
   }
   saveCart(list);
 }
@@ -1462,68 +1468,216 @@ function getCompareIds() {
   return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string').slice(0, 3) : [];
 }
 
-function toggleCompareId(productId) {
-  const ids = getCompareIds();
+function toggleCompareId(productId, catalog = getProducts(false)) {
+  const target = catalog.find((p) => p.id === productId);
+  if (!target) return { added: false, ids: getCompareIds(), error: 'Device not found.' };
+
+  const ids = getCompareIds().filter((id) => catalog.some((p) => p.id === id));
   const idx = ids.indexOf(productId);
   if (idx >= 0) {
     ids.splice(idx, 1);
     safeStorageSet(COMPARE_KEY, ids);
     return { added: false, ids };
   }
+
+  const firstItem = ids.length > 0 ? catalog.find((p) => p.id === ids[0]) : null;
+  if (firstItem && firstItem.category !== target.category) {
+    return {
+      added: false,
+      ids,
+      categoryConflict: true,
+      error: `Compare only allows same-category devices. Currently comparing ${firstItem.categoryLabel}; clear compare to switch to ${target.categoryLabel}.`,
+    };
+  }
+
   if (ids.length >= 3) ids.shift();
   ids.push(productId);
   safeStorageSet(COMPARE_KEY, ids);
   return { added: true, ids };
 }
 
-function initMobileDrawer() {
-  const header = document.querySelector('.site-header');
-  const actions = document.querySelector('.site-header__actions');
-  if (!header || !actions || document.getElementById('mobile-menu-btn')) return;
+function getAccountActivity() {
+  const fallback = { rentals: [], orders: [], owner_orders: [], listings: [], wishlist: [], notifications: [] };
+  const parsed = safeJsonParse(safeStorageGet(ACCOUNT_KEY), null);
+  if (!parsed) return fallback;
+  return {
+    rentals: Array.isArray(parsed.rentals) ? parsed.rentals : [],
+    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+    owner_orders: Array.isArray(parsed.owner_orders) ? parsed.owner_orders : [],
+    listings: Array.isArray(parsed.listings) ? parsed.listings : [],
+    wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+  };
+}
 
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.id = 'mobile-menu-btn';
-  btn.className = 'mobile-menu-btn';
-  btn.setAttribute('aria-label', 'Toggle navigation menu');
-  btn.setAttribute('aria-expanded', 'false');
-  btn.innerHTML =
-    '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+function recordAccountActivity(bucket, item) {
+  if (!getSession()) return;
+  const data = getAccountActivity();
+  if (!Array.isArray(data[bucket])) return;
+  data[bucket].unshift({
+    id: String(item.id || ''),
+    order_id: item.order_id || Date.now(),
+    name: String(item.name || ''),
+    price: String(item.price || ''),
+    status: String(item.status || ''),
+    status_code: String(item.status_code || ''),
+    date: String(item.date || new Date().toLocaleDateString('en-IN')),
+  });
+  data.notifications.unshift({
+    id: String(item.id || ''),
+    name: `${item.name}: ${item.status}`,
+    price: String(item.price || ''),
+    status: 'New',
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  safeStorageSet(ACCOUNT_KEY, data);
+}
 
-  const drawer = document.createElement('nav');
-  drawer.id = 'mobile-drawer';
-  drawer.className = 'mobile-drawer';
-  drawer.setAttribute('aria-label', 'Mobile navigation');
-  drawer.hidden = true;
+function isWishlisted(productId) {
+  const act = getAccountActivity();
+  return act.wishlist.some((w) => w.id === productId);
+}
 
-  const links = [
-    ['./index.html', 'Home'],
-    ['./products.html', 'Browse devices'],
-    ['./offers.html', 'Deals & bundles'],
-    ['./compare.html', 'Compare devices'],
-    ['./cart.html', 'Rental cart'],
-    ['./list-device.html', 'List a device'],
-    ...(getSession() ? [['./account.html', 'My account']] : []),
-    ['./help.html', 'Help & about us'],
-  ];
-  links.forEach(([href, label]) => {
-    const a = document.createElement('a');
-    a.href = href;
-    a.className = 'mobile-drawer__link';
-    a.textContent = label;
-    drawer.appendChild(a);
+async function toggleWishlistItem(product) {
+  if (!product) return false;
+  const act = getAccountActivity();
+  const exists = act.wishlist.some((w) => w.id === product.id);
+  if (getApiBase() && getSession()) {
+    try {
+      if (exists) {
+        await apiRequest(`/api/account/wishlist/${encodeURIComponent(product.id)}`, { method: 'DELETE' });
+      } else {
+        await apiRequest('/api/account/wishlist', {
+          method: 'POST',
+          body: JSON.stringify({ device: product.id }),
+        });
+      }
+    } catch {
+      // Fallback to local tracking if not logged in
+    }
+  }
+  if (exists) {
+    act.wishlist = act.wishlist.filter((w) => w.id !== product.id);
+    safeStorageSet(ACCOUNT_KEY, act);
+    return false;
+  }
+  act.wishlist.unshift({
+    id: product.id,
+    name: product.name,
+    price: `${formatInr(product.dailyRate)} / day`,
+    status: 'Saved',
+    date: new Date().toLocaleDateString('en-IN'),
+  });
+  safeStorageSet(ACCOUNT_KEY, act);
+  return true;
+}
+
+// Product Card Renderer (No View button; whole card clickable; child buttons stopPropagation)
+function renderProductCardHtml(p, { compareSet = new Set(), showCompareBtn = true } = {}) {
+  const inCompare = compareSet.has(p.id);
+  const inWish = isWishlisted(p.id);
+  const href = `./device.html?id=${encodeURIComponent(p.id)}`;
+  return `
+    <article
+      class="product-card"
+      data-card-href="${escapeHtml(href)}"
+      tabindex="0"
+      role="link"
+      aria-label="Open ${escapeHtml(p.name)} details"
+    >
+      <div class="product-card__media">
+        <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
+        <button
+          type="button"
+          class="product-card__wish${inWish ? ' product-card__wish--active' : ''}"
+          data-card-wishlist="${escapeHtml(p.id)}"
+          aria-label="${inWish ? 'Remove from wishlist' : 'Save to wishlist'}"
+          title="${inWish ? 'Saved in wishlist' : 'Save to wishlist'}"
+        >${inWish ? '♥' : '♡'}</button>
+      </div>
+      <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
+      <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
+      <p class="body-muted-sm">
+        <strong>${escapeHtml(formatInr(p.rate15Day))}</strong> / 15 days · ${escapeHtml(formatInr(p.dailyRate))}/d
+      </p>
+      <p class="body-muted-sm" style="font-size:12px">Deposit ${escapeHtml(formatInr(p.securityDeposit))} (refundable)</p>
+      <div class="product-card__actions">
+        <button type="button" class="btn-neon-sm" data-card-cart="${escapeHtml(p.id)}">+ Cart (15d)</button>
+        ${
+          showCompareBtn
+            ? `<button type="button" class="btn-outline-sm${inCompare ? ' btn-outline-sm--active' : ''}" data-card-compare="${escapeHtml(p.id)}">
+                ${inCompare ? 'Comparing' : 'Compare'}
+              </button>`
+            : ''
+        }
+      </div>
+    </article>
+  `;
+}
+
+function wireProductCardGrid(grid, getCatalogFn, onAfterAction) {
+  if (!grid) return;
+
+  grid.addEventListener('click', async (e) => {
+    const wishBtn = e.target.closest('[data-card-wishlist]');
+    if (wishBtn) {
+      e.stopPropagation();
+      const prod = getCatalogFn().find((p) => p.id === wishBtn.dataset.cardWishlist);
+      if (prod) {
+        const saved = await toggleWishlistItem(prod);
+        showSiteToast(saved ? `Saved "${prod.name}" to wishlist.` : `Removed "${prod.name}" from wishlist.`);
+        onAfterAction?.();
+      }
+      return;
+    }
+
+    const cartBtn = e.target.closest('[data-card-cart]');
+    if (cartBtn) {
+      e.stopPropagation();
+      const prod = getCatalogFn().find((p) => p.id === cartBtn.dataset.cardCart);
+      if (prod) {
+        addToCart(prod.id, 'rent', DEFAULT_MIN_DAYS);
+        showSiteToast(`Added "${prod.name}" (15-day min) to cart.`);
+      }
+      return;
+    }
+
+    const cmpBtn = e.target.closest('[data-card-compare]');
+    if (cmpBtn) {
+      e.stopPropagation();
+      const catalog = getCatalogFn();
+      const res = toggleCompareId(cmpBtn.dataset.cardCompare, catalog);
+      if (res.categoryConflict) {
+        showSiteToast(res.error);
+        return;
+      }
+      onAfterAction?.();
+      showSiteToast(
+        res.added ? `Added to compare (${res.ids.length}/3).` : 'Removed from comparison.'
+      );
+      return;
+    }
+
+    if (e.target.closest('button, a, input, select')) return;
+
+    const card = e.target.closest('[data-card-href]');
+    if (card) {
+      window.location.href = card.dataset.cardHref;
+    }
   });
 
-  actions.appendChild(btn);
-  header.appendChild(drawer);
-
-  btn.addEventListener('click', () => {
-    const nextOpen = drawer.hidden;
-    drawer.hidden = !nextOpen;
-    btn.setAttribute('aria-expanded', String(nextOpen));
+  grid.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('button, a, input, select')) return;
+    const card = e.target.closest('[data-card-href]');
+    if (card) {
+      e.preventDefault();
+      window.location.href = card.dataset.cardHref;
+    }
   });
 }
 
+// 1. Home Page
 function initHomePage() {
   const stepButtons = document.querySelectorAll('[data-how-step]');
   const detailEl = document.getElementById('how-step-detail');
@@ -1538,16 +1692,14 @@ function initHomePage() {
       });
     };
     updateCounts(getProducts(false));
-    if (getApiBase()) {
-      syncProductsFromBackend().then(updateCounts);
-    }
+    if (getApiBase()) syncProductsFromBackend().then(updateCounts);
   }
 
   if (stepButtons.length > 0 && detailEl) {
     const STEP_DETAILS = [
-      'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare specs side-by-side before booking.',
-      'Select your start date and rental duration (1–30 days) or save up to 20% with curated multi-device bundles on Deals.',
-      'Pick up locally or choose courier delivery, use the verified gear, and return it smoothly when your booking ends.',
+      'Filter laptops, cameras, projectors, and consoles by daily ₹ rate or compare same-category specs side-by-side.',
+      'Your rental start date begins automatically upon confirmed delivery. Pick an expected return date (15 days to 6 months).',
+      'Receive verified gear, enjoy fair tiered rental rates, and get your security deposit refunded cleanly to your wallet on return.',
     ];
     stepButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2217,41 +2369,6 @@ function initDevicePage() {
   if (getApiBase()) {
     syncProductsFromBackend().then(renderDevice);
   }
-}
-
-
-function getAccountActivity() {
-  const fallback = { rentals: [], orders: [], listings: [], wishlist: [], notifications: [] };
-  const parsed = safeJsonParse(safeStorageGet(ACCOUNT_KEY), null);
-  if (!parsed) return fallback;
-  return {
-    rentals: Array.isArray(parsed.rentals) ? parsed.rentals : [],
-    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-    listings: Array.isArray(parsed.listings) ? parsed.listings : [],
-    wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
-    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-  };
-}
-
-function recordAccountActivity(bucket, item) {
-  if (!getSession()) return;
-  const data = getAccountActivity();
-  if (!Array.isArray(data[bucket])) return;
-  data[bucket].unshift({
-    id: String(item.id || ''),
-    name: String(item.name || ''),
-    price: String(item.price || ''),
-    status: String(item.status || ''),
-    date: new Date().toLocaleDateString('en-IN'),
-  });
-  data.notifications.unshift({
-    id: String(item.id || ''),
-    name: `${item.name}: ${item.status}`,
-    price: String(item.price || ''),
-    status: 'New',
-    date: new Date().toLocaleDateString('en-IN'),
-  });
-  safeStorageSet(ACCOUNT_KEY, data);
 }
 
 // 5. Register Page
