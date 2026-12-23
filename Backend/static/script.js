@@ -1818,3 +1818,263 @@ function initLoginPage() {
     window.location.href = resolvePostLoginUrl('user');
   });
 
+  forgotOpenBtn?.addEventListener('click', () => {
+    showAuthMode('forgot');
+    if (resetEmailInput && emailInput) resetEmailInput.value = emailInput.value;
+  });
+  backToLoginBtn?.addEventListener('click', () => {
+    showAuthMode('login');
+    if (resetStatus) resetStatus.hidden = true;
+  });
+  signupOpenBtn?.addEventListener('click', () => {
+    showAuthMode('signup');
+    if (signupError) signupError.hidden = true;
+  });
+  backToSignInBtn?.addEventListener('click', () => {
+    showAuthMode('login');
+    if (signupError) signupError.hidden = true;
+  });
+
+  if (signupForm) {
+    const signupSubmitBtn = signupForm.querySelector('button[type="submit"]');
+    signupForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (isSubmitting) return;
+      const firstName = document.getElementById('signup-first-name')?.value.trim() || '';
+      const lastName = document.getElementById('signup-last-name')?.value.trim() || '';
+      const name = `${firstName} ${lastName}`.trim();
+      const email = document.getElementById('signup-email')?.value.trim() || '';
+      const phone = document.getElementById('signup-phone')?.value.trim() || '';
+      const address = document.getElementById('signup-address')?.value.trim() || '';
+      const password = document.getElementById('signup-password')?.value || '';
+
+      if (!firstName || !email || !phone || password.length < 8) {
+        if (signupError) {
+          signupError.textContent = 'Enter your first name, email, phone number, and a password of at least 8 characters.';
+          signupError.hidden = false;
+        }
+        return;
+      }
+      if (signupError) signupError.hidden = true;
+
+      if (getApiBase()) {
+        isSubmitting = true;
+        if (signupSubmitBtn) signupSubmitBtn.disabled = true;
+        try {
+          const res = await apiRequest('/api/register/', {
+            method: 'POST',
+            body: JSON.stringify({ first_name: firstName, last_name: lastName, name, email, phone, address, password }),
+          });
+          const user = res?.user || { name: res?.name || name, email: res?.email || email, role: 'user' };
+          saveSession(user.name, user.email, user.role || 'user', user.wallet_balance);
+          updateAuthNavigation();
+          window.location.href = resolvePostLoginUrl(user.role);
+        } catch (err) {
+          if (signupError) {
+            signupError.textContent = err.message || 'Could not create account.';
+            signupError.hidden = false;
+          }
+        } finally {
+          isSubmitting = false;
+          if (signupSubmitBtn) signupSubmitBtn.disabled = false;
+        }
+        return;
+      }
+
+      saveSession(name, email, 'user');
+      updateAuthNavigation();
+      window.location.href = './index.html';
+    });
+  }
+
+  sendResetBtn?.addEventListener('click', async () => {
+    const targetEmail = resetEmailInput ? resetEmailInput.value.trim() : '';
+    if (getApiBase() && targetEmail) {
+      try {
+        await apiRequest('/api/forgot-password/', {
+          method: 'POST',
+          body: JSON.stringify({ email: targetEmail }),
+        });
+      } catch {
+        // Show standard message safely
+      }
+    }
+    if (resetStatus) {
+      resetStatus.textContent = `Password reset instructions sent to ${targetEmail || 'your email'}.`;
+      resetStatus.hidden = false;
+    }
+  });
+
+  if (googleOpenBtn && googleModal) {
+    googleOpenBtn.addEventListener('click', () => {
+      googleModal.hidden = false;
+    });
+    googleModal.addEventListener('click', (e) => {
+      if (e.target === googleModal) googleModal.hidden = true;
+    });
+  }
+  googleCancelBtn?.addEventListener('click', () => {
+    if (googleModal) googleModal.hidden = true;
+  });
+  googleDemoBtn?.addEventListener('click', async () => {
+    if (getApiBase()) {
+      try {
+        const res = await apiRequest('/api/demo-login/', { method: 'POST', body: '{}' });
+        const user = res?.user || {};
+        saveSession(user.name || 'Demo User', user.email || 'demo.user@rentit.in', user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
+        window.location.href = './index.html';
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
+    saveSession('Demo User', 'demo.user@rentit.in', 'user');
+    updateAuthNavigation();
+    window.location.href = './index.html';
+  });
+}
+
+// 3. Register Page
+function initRegisterPage() {
+  const form = document.getElementById('register-form');
+  if (!form) return;
+
+  const nameInput = document.getElementById('reg-name');
+  const emailInput = document.getElementById('reg-email');
+  const phoneInput = document.getElementById('reg-phone');
+  const pwInput = document.getElementById('reg-password');
+  const confirmInput = document.getElementById('reg-confirm');
+  const toggleBtn = document.getElementById('reg-toggle-pw');
+  const errorEl = document.getElementById('register-error');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  toggleBtn?.addEventListener('click', () => {
+    if (!pwInput) return;
+    const isHidden = pwInput.type === 'password';
+    pwInput.type = isHidden ? 'text' : 'password';
+    toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errorEl) errorEl.hidden = true;
+
+    const name = nameInput?.value.trim() || '';
+    const email = emailInput?.value.trim() || '';
+    const phone = phoneInput?.value.trim() || '';
+    const password = pwInput?.value || '';
+    const confirm = confirmInput?.value || '';
+
+    const showErr = (msg) => {
+      if (errorEl) {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+      }
+    };
+
+    if (!name || !email || !phone || !password) return showErr('Fill in name, email, phone, and password.');
+    if (password.length < 8) return showErr('Password must be at least 8 characters.');
+    if (password !== confirm) return showErr('Passwords do not match.');
+
+    if (getApiBase()) {
+      isSubmitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, phone, password }),
+        });
+        const user = res?.user || res || { name, email, role: 'user' };
+        saveSession(user.name || name, user.email || email, user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
+        window.location.href = './index.html';
+      } catch (err) {
+        showErr(err.message || 'Could not create account.');
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
+    saveSession(name, email, 'user');
+    updateAuthNavigation();
+    window.location.href = './index.html';
+  });
+}
+
+// 4. Products Catalog Page
+function initProductsPage() {
+  const grid = document.getElementById('product-grid');
+  if (!grid) return;
+
+  let catalog = getProducts(false);
+  const params = new URLSearchParams(window.location.search);
+  const rawCat = params.get('cat') || 'all';
+  let activeCat = rawCat === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, rawCat) ? rawCat : 'all';
+  let priceRange = 'all';
+  let sortBy = 'featured';
+  let searchQuery = params.get('q') || '';
+
+  const searchInput = document.getElementById('product-search');
+  if (searchInput && searchQuery) searchInput.value = searchQuery;
+  if (searchInput && params.get('focus') === 'search') searchInput.focus();
+
+  const filterPopover = document.querySelector('.filter-popover');
+  const filtersToggleBtn = document.getElementById('filters-toggle-btn');
+  const filtersDropdown = document.getElementById('filters-dropdown');
+  const filtersDoneBtn = document.getElementById('filters-done-btn');
+  const dropdownResetBtn = document.getElementById('dropdown-reset-btn');
+  const activeBadge = document.getElementById('active-filter-badge');
+  const resetBtn = document.getElementById('reset-filters-btn');
+  const countEl = document.getElementById('results-count');
+  const sortButtons = document.querySelectorAll('#sort-options .filter-option-btn');
+  const catButtons = document.querySelectorAll('#category-filters .filter-cat-btn');
+  const priceButtons = document.querySelectorAll('#price-filters .filter-option-btn');
+
+  const PRICE_RANGES = {
+    low: (rate) => rate <= 150,
+    mid: (rate) => rate > 150 && rate <= 300,
+    high: (rate) => rate > 300,
+    '1000-2500': (rate) => rate >= 1000 && rate <= 2500,
+    '2500-3500': (rate) => rate > 2500 && rate <= 3500,
+    '3500-plus': (rate) => rate > 3500,
+  };
+
+  const SORT_COMPARATORS = {
+    'price-asc': (a, b) => a.dailyRate - b.dailyRate,
+    'price-desc': (a, b) => b.dailyRate - a.dailyRate,
+    'name-asc': (a, b) => a.name.localeCompare(b.name),
+  };
+
+  function setDropdownOpen(open) {
+    if (!filtersDropdown || !filtersToggleBtn) return;
+    filtersDropdown.hidden = !open;
+    filtersToggleBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderProducts() {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesPrice = PRICE_RANGES[priceRange];
+    const list = catalog.filter((p) => {
+      if (activeCat !== 'all' && p.category !== activeCat) return false;
+      if (matchesPrice && !matchesPrice(p.dailyRate)) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !p.categoryLabel.toLowerCase().includes(q) && !p.shortSpec.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (SORT_COMPARATORS[sortBy]) list.sort(SORT_COMPARATORS[sortBy]);
+
+    sortButtons.forEach((btn) => btn.classList.toggle('filter-option-btn--active', btn.dataset.sort === sortBy));
+    catButtons.forEach((btn) => btn.classList.toggle('filter-cat-btn--active', btn.dataset.cat === activeCat));
+    priceButtons.forEach((btn) => btn.classList.toggle('filter-option-btn--active', btn.dataset.price === priceRange));
+
+    const dropdownFilterCount = (priceRange !== 'all' ? 1 : 0) + (sortBy !== 'featured' ? 1 : 0);
+    if (activeBadge) {
+      activeBadge.textContent = String(dropdownFilterCount);
+      activeBadge.hidden = dropdownFilterCount === 0;
