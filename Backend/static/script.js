@@ -2078,3 +2078,263 @@ function initProductsPage() {
     if (activeBadge) {
       activeBadge.textContent = String(dropdownFilterCount);
       activeBadge.hidden = dropdownFilterCount === 0;
+    }
+    filtersToggleBtn?.classList.toggle('filter-trigger-btn--active', dropdownFilterCount > 0);
+    if (resetBtn) resetBtn.hidden = dropdownFilterCount === 0 && activeCat === 'all' && !q;
+    if (countEl) countEl.textContent = `${list.length} ${list.length === 1 ? 'result' : 'results'}`;
+
+    if (list.length === 0) {
+      grid.innerHTML = '<div class="surface-card"><p class="body-muted">No matching devices found.</p></div>';
+      return;
+    }
+
+    const compareSet = new Set(getCompareIds());
+    grid.innerHTML = list.map((p) => renderProductCardHtml(p, { compareSet })).join('');
+    grid.querySelectorAll('.product-card__img').forEach((img) => attachImgFallback(img));
+  }
+
+  wireProductCardGrid(grid, () => catalog, renderProducts);
+
+  function resetAllFilters() {
+    activeCat = 'all';
+    priceRange = 'all';
+    sortBy = 'featured';
+    searchQuery = '';
+    if (searchInput) searchInput.value = '';
+    renderProducts();
+  }
+
+  if (filtersToggleBtn && filtersDropdown) {
+    filtersToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDropdownOpen(filtersDropdown.hidden);
+    });
+    document.addEventListener('click', (e) => {
+      if (!filtersDropdown.hidden && filterPopover && !filterPopover.contains(e.target)) setDropdownOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !filtersDropdown.hidden) setDropdownOpen(false);
+    });
+  }
+  filtersDoneBtn?.addEventListener('click', () => setDropdownOpen(false));
+  sortButtons.forEach((btn) => btn.addEventListener('click', () => { sortBy = btn.dataset.sort || 'featured'; renderProducts(); }));
+  catButtons.forEach((btn) => btn.addEventListener('click', () => { activeCat = btn.dataset.cat || 'all'; renderProducts(); }));
+  priceButtons.forEach((btn) => btn.addEventListener('click', () => { priceRange = btn.dataset.price || 'all'; renderProducts(); }));
+  searchInput?.addEventListener('input', () => { searchQuery = searchInput.value; renderProducts(); });
+  resetBtn?.addEventListener('click', resetAllFilters);
+  dropdownResetBtn?.addEventListener('click', resetAllFilters);
+
+  renderProducts();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderProducts();
+    });
+  }
+}
+
+// 5. Device Details Page (End-Date Calendar, Pricing Breakdown, Gallery, Actions)
+function initDevicePage() {
+  const titleEl = document.getElementById('device-title');
+  if (!titleEl) return;
+
+  let currentProduct = null;
+  let catalog = getProducts(false);
+  const msgEl = document.getElementById('device-action-msg');
+  const errEl = document.getElementById('device-action-err');
+  const deliveryStartEl = document.getElementById('device-delivery-start');
+  const endDateInput = document.getElementById('device-end-date');
+  const durationNoteEl = document.getElementById('device-duration-note');
+  const estDaysEl = document.getElementById('device-est-days');
+  const estRentalEl = document.getElementById('device-est-rental');
+  const depositEl = document.getElementById('device-deposit');
+  const estTotalEl = document.getElementById('device-est-total');
+  const compareBtn = document.getElementById('compare-device-btn');
+
+  const estDeliveryIso = getEstimatedDeliveryDateStr();
+  if (deliveryStartEl) {
+    deliveryStartEl.textContent = `Starts on confirmed delivery (est. ${estDeliveryIso})`;
+  }
+  if (endDateInput) {
+    endDateInput.min = addDaysToIso(estDeliveryIso, DEFAULT_MIN_DAYS);
+    endDateInput.max = addDaysToIso(estDeliveryIso, DEFAULT_MAX_DAYS);
+    if (!endDateInput.value) endDateInput.value = endDateInput.min;
+  }
+
+  function showMsg(text, isError = false, includeSignInLink = false) {
+    if (msgEl) msgEl.hidden = true;
+    if (errEl) errEl.hidden = true;
+    const target = isError ? errEl : msgEl;
+    if (!target) return;
+    target.textContent = text;
+    if (includeSignInLink && !getSession()) {
+      const a = document.createElement('a');
+      a.href = './login.html';
+      a.style.textDecoration = 'underline';
+      a.textContent = ' Sign in to continue';
+      target.appendChild(a);
+    }
+    target.hidden = false;
+  }
+
+  function getSelectedRentalDays() {
+    if (!endDateInput?.value) return DEFAULT_MIN_DAYS;
+    const diff = diffDaysBetweenIso(estDeliveryIso, endDateInput.value);
+    return Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, diff));
+  }
+
+  function validateEndDateAndUpdateQuote() {
+    if (!currentProduct || !endDateInput) return { valid: true, days: DEFAULT_MIN_DAYS };
+    const rawDiff = diffDaysBetweenIso(estDeliveryIso, endDateInput.value);
+    let valid = true;
+    let warn = '';
+    if (rawDiff < DEFAULT_MIN_DAYS) {
+      valid = false;
+      warn = `Minimum rental duration is ${DEFAULT_MIN_DAYS} days from delivery (${endDateInput.min}).`;
+    } else if (rawDiff > DEFAULT_MAX_DAYS) {
+      valid = false;
+      warn = `Maximum rental duration is 6 months (${DEFAULT_MAX_DAYS} days) from delivery (${endDateInput.max}).`;
+    }
+
+    const days = valid ? rawDiff : DEFAULT_MIN_DAYS;
+    const quote = calculateRentalQuote(currentProduct, days, 'delivery');
+    if (estDaysEl) estDaysEl.textContent = String(quote.days);
+    if (estRentalEl) estRentalEl.textContent = formatInr(quote.rentalCharge);
+    if (depositEl) depositEl.textContent = formatInr(quote.securityDeposit);
+    if (estTotalEl) estTotalEl.textContent = formatInr(quote.totalPayable);
+    if (durationNoteEl) {
+      durationNoteEl.textContent = valid
+        ? `Expected return: ${endDateInput.value} (${quote.days} days)`
+        : warn;
+      durationNoteEl.style.color = valid ? '#475c50' : '#8f2323';
+    }
+    return { valid, days, quote, warn };
+  }
+
+  endDateInput?.addEventListener('change', validateEndDateAndUpdateQuote);
+
+  document.getElementById('add-to-cart-btn')?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const res = validateEndDateAndUpdateQuote();
+    if (!res.valid) return showMsg(res.warn, true);
+    addToCart(currentProduct.id, 'rent', res.days, { endDate: endDateInput?.value });
+    showMsg(`Added ${currentProduct.name} (${res.days} days, returns ${endDateInput?.value}) to cart.`);
+    showSiteToast(`Added "${currentProduct.name}" to cart.`);
+  });
+
+  compareBtn?.addEventListener('click', () => {
+    if (!currentProduct) return;
+    const res = toggleCompareId(currentProduct.id, catalog);
+    if (res.categoryConflict) {
+      showMsg(res.error, true);
+      return;
+    }
+    compareBtn.textContent = res.added ? 'In Compare ✓' : '+ Compare';
+    compareBtn.classList.toggle('btn-outline-sm--active', res.added);
+    showMsg(
+      res.added
+        ? `${currentProduct.name} added to Compare (${res.ids.length}/3). Open Compare in the menu.`
+        : `${currentProduct.name} removed from Compare.`
+    );
+  });
+
+  let bookingInFlight = false;
+
+  document.getElementById('buy-now-btn')?.addEventListener('click', async () => {
+    if (!currentProduct || bookingInFlight) return;
+    if (getApiBase()) {
+      if (!getSession()) return showMsg('Please sign in to purchase this device.', true, true);
+      bookingInFlight = true;
+      try {
+        const order = await apiRequest('/api/orders/', {
+          method: 'POST',
+          body: JSON.stringify({ device: currentProduct.id, order_type: 'SALE', handoff: 'delivery' }),
+        });
+        showMsg(`Purchase order #${order.order_id} placed for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
+        return;
+      } catch (err) {
+        return showMsg(err.message || 'Could not place purchase order.', true, err.status === 401);
+      } finally {
+        bookingInFlight = false;
+      }
+    }
+    if (!getSession()) return showMsg('Please sign in to purchase this device.', true, true);
+    recordAccountActivity('orders', {
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: formatInr(currentProduct.buyPrice),
+      status: 'Confirmed',
+      status_code: 'CONFIRMED',
+    });
+    showMsg(`Purchase order placed for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`, false, true);
+  });
+
+  document.getElementById('make-offer-btn')?.addEventListener('click', async () => {
+    if (!currentProduct) return;
+    const saved = await toggleWishlistItem(currentProduct);
+    showMsg(
+      saved
+        ? `Saved ${currentProduct.name} to your wishlist.`
+        : `Removed ${currentProduct.name} from your wishlist.`,
+      false,
+      true
+    );
+  });
+
+  // Owner Chat & Negotiate Modal wiring
+  const chatBtn = document.getElementById('chat-owner-btn');
+  const negotiateBtn = document.getElementById('negotiate-btn');
+  const chatModal = document.getElementById('device-chat-modal');
+  const chatClose = document.getElementById('device-chat-close');
+  const chatForm = document.getElementById('device-chat-form');
+  const chatHistory = document.getElementById('device-chat-history');
+  const chatTitle = document.getElementById('device-chat-title');
+  const chatEyebrow = document.getElementById('device-chat-eyebrow');
+  const chatOfferInp = document.getElementById('device-chat-offer');
+  const chatMsgInp = document.getElementById('device-chat-input');
+  const chatErr = document.getElementById('device-chat-error');
+
+  function openOwnerChat(negotiateMode = false) {
+    if (!currentProduct) return;
+    if (!getSession()) {
+      showMsg(
+        negotiateMode
+          ? 'Please sign in to negotiate the rental price with the owner.'
+          : 'Please sign in to chat with the owner.',
+        true,
+        true
+      );
+      return;
+    }
+    if (chatEyebrow) {
+      chatEyebrow.textContent = negotiateMode
+        ? `Price negotiation · Listed at ${formatInr(currentProduct.dailyRate)}/day`
+        : 'Direct message';
+    }
+    if (chatTitle) {
+      chatTitle.textContent = negotiateMode
+        ? `Negotiate with ${currentProduct.owner}`
+        : `Chat with ${currentProduct.owner}`;
+    }
+    if (chatOfferInp) {
+      chatOfferInp.placeholder = `Listed rate: ₹${currentProduct.dailyRate} / day`;
+      if (negotiateMode && !chatOfferInp.value) {
+        chatOfferInp.value = String(Math.max(25, Math.round(currentProduct.dailyRate * 0.85)));
+      }
+    }
+    if (chatErr) chatErr.hidden = true;
+    if (chatModal) chatModal.hidden = false;
+    loadDeviceChatHistory();
+    if (negotiateMode) chatOfferInp?.focus();
+    else chatMsgInp?.focus();
+  }
+
+  async function loadDeviceChatHistory() {
+    if (!chatHistory || !currentProduct) return;
+    if (!getSession() || !getApiBase()) {
+      chatHistory.innerHTML = '<p class="body-muted-sm">Send a message below to start chatting with the owner.</p>';
+      return;
+    }
+    try {
+      const res = await apiRequest('/api/chat/threads', { method: 'GET' });
+      const thread = (res?.threads || []).find((t) => t.device_slug === currentProduct.id);
