@@ -4418,3 +4418,174 @@ function initAccountPage() {
         });
         await refreshAccountData();
         renderTab();
+        showSiteToast(`Return requested for Order #${orderId}.`);
+      } catch (err) {
+        showSiteToast(err.message || 'Could not request return.');
+      }
+      return;
+    }
+
+    const wishCartBtn = e.target.closest('[data-wishlist-cart]');
+    if (wishCartBtn) {
+      const prod = getProducts(false).find((p) => p.id === wishCartBtn.dataset.wishlistCart);
+      if (prod) {
+        addToCart(prod.id, 'rent', DEFAULT_MIN_DAYS);
+        showSiteToast(`Added "${prod.name}" (15d) to cart.`);
+      }
+      return;
+    }
+
+    const rmBtn = e.target.closest('[data-remove-idx]');
+    if (rmBtn) {
+      const idx = Number(rmBtn.dataset.removeIdx);
+      const refId = rmBtn.dataset.removeId;
+      if (activeTab === 'wishlist' && getApiBase() && refId) {
+        await apiRequest(`/api/account/wishlist/${encodeURIComponent(refId)}`, { method: 'DELETE' }).catch(() => null);
+        await refreshAccountData();
+      } else {
+        if (Array.isArray(activityState[activeTab]) && idx >= 0 && idx < activityState[activeTab].length) {
+          activityState[activeTab].splice(idx, 1);
+          safeStorageSet(ACCOUNT_KEY, activityState);
+        }
+      }
+      renderTab();
+    }
+  });
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.accountTab || 'dashboard';
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('tab', activeTab);
+        window.history.replaceState(null, '', nextUrl.toString());
+      } catch {
+        // Ignore history API issues
+      }
+      renderTab();
+    });
+  });
+
+  renderTab();
+  refreshAccountData().then(renderTab);
+}
+
+// 11. Help & Support Page
+function initHelpPage() {
+  const faqSearch = document.getElementById('faq-search');
+  faqSearch?.addEventListener('input', () => {
+    const q = faqSearch.value.trim().toLowerCase();
+    document.querySelectorAll('#faq-list .faq-item').forEach((item) => {
+      item.hidden = Boolean(q && !item.textContent.toLowerCase().includes(q));
+    });
+  });
+
+  const form = document.getElementById('support-form');
+  if (!form) return;
+  const errEl = document.getElementById('support-error');
+  const statusEl = document.getElementById('support-status');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (errEl) errEl.hidden = true;
+    if (statusEl) statusEl.hidden = true;
+
+    const name = document.getElementById('sup-name').value.trim();
+    const email = document.getElementById('sup-email').value.trim();
+    const topic = document.getElementById('sup-topic').value;
+    const message = document.getElementById('sup-msg').value.trim();
+
+    if (!name || !email || !message) {
+      if (errEl) {
+        errEl.textContent = 'Enter your name, email, and message.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+
+    if (getApiBase()) {
+      try {
+        await apiRequest('/api/support', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, topic, message }),
+        });
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not send message.';
+          errEl.hidden = false;
+        }
+        return;
+      }
+    }
+
+    if (statusEl) {
+      statusEl.textContent = `Message received under "${topic}". We will reply to ${email}.`;
+      statusEl.hidden = false;
+    }
+    form.reset();
+  });
+}
+
+function initSiteFooter() {
+  const shell = document.querySelector('.page-shell');
+  if (!shell || shell.querySelector('.auth-stage') || document.getElementById('site-footer')) return;
+
+  const footer = document.createElement('footer');
+  footer.id = 'site-footer';
+  footer.className = 'site-footer';
+  renderFooterContent(footer);
+  shell.appendChild(footer);
+}
+
+window.RentitStore = Object.freeze({
+  PRODUCTS_KEY,
+  SITE_CONFIG_KEY,
+  CATEGORY_LABELS,
+  CATEGORY_COMPARE_SCHEMA,
+  DEFAULT_PRODUCTS,
+  DEFAULT_SITE_CONFIG,
+  DEFAULT_MIN_DAYS,
+  DEFAULT_MAX_DAYS,
+  getApiBase,
+  apiRequest,
+  getProducts,
+  getSiteConfig,
+  getSession,
+  saveSession,
+  clearSession,
+  isAdminRole,
+  formatInr,
+  escapeHtml,
+  sanitizeUrl,
+  safeJsonParse,
+  safeStorageGet,
+  safeStorageSet,
+  normalizeProduct,
+  normalizeSiteConfig,
+  normalizeCategory,
+  calculateRecommendedPricing,
+  calculateRentalQuote,
+  getCompareIds,
+  toggleCompareId,
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  applySiteConfig(getSiteConfig());
+  if (getApiBase()) {
+    syncSiteConfigFromBackend().then(applySiteConfig);
+    syncAuthSessionWithBackend();
+  }
+  initHeaderSession();
+  initSiteFooter();
+  initHomePage();
+  initLoginPage();
+  initRegisterPage();
+  initProductsPage();
+  initDevicePage();
+  initListDevicePage();
+  initAccountPage();
+  initHelpPage();
+  initCartPage();
+  initComparePage();
+  initOffersPage();
+});
