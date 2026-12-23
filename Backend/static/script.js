@@ -3898,3 +3898,263 @@ function initAccountPage() {
   }
 
   function renderTab() {
+    tabBtns.forEach((b) => b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab));
+    if (panelTitle) panelTitle.textContent = TAB_TITLES[activeTab] || 'My account';
+    if (!panelBody) return;
+
+    const currentBalance = getApiBase()
+      ? Number(walletData.wallet_balance || 0)
+      : Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance || 0);
+
+    if (activeTab === 'dashboard') {
+      panelBody.innerHTML = `
+        <div class="form-grid-2">
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Active &amp; requested rentals</span>
+            <strong style="font-size:26px">${activityState.rentals.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="rentals">View rentals</button>
+          </div>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">My device listings</span>
+            <strong style="font-size:26px">${activityState.listings.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="listings">Manage listings</button>
+          </div>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Wallet balance (non-withdrawable)</span>
+            <strong style="font-size:26px">${escapeHtml(formatInr(currentBalance))}</strong>
+            <button type="button" class="btn-neon-sm" data-jump-tab="wallet">Open wallet &amp; add money</button>
+          </div>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Saved wishlist items</span>
+            <strong style="font-size:26px">${activityState.wishlist.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="wishlist">Open wishlist</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (activeTab === 'wallet') {
+      const txs = Array.isArray(walletData.transactions) ? walletData.transactions : [];
+      panelBody.innerHTML = `
+        <div class="pricing-highlight-box">
+          <div class="kv-row">
+            <div>
+              <div class="account-item-row__title">Available RentIT Wallet Balance</div>
+              <div class="account-item-row__meta">${escapeHtml(walletData.policy_note || 'Usable for rentals and deposits; non-withdrawable.')}</div>
+            </div>
+            <strong style="font-size:24px">${escapeHtml(formatInr(currentBalance))}</strong>
+          </div>
+          <form id="wallet-add-form" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px" novalidate>
+            <input id="wallet-topup-amount" type="number" min="100" max="100000" step="50" value="1000" class="form-input" style="max-width:200px" aria-label="Amount to add" />
+            <button type="submit" class="btn-neon-sm">Add money via checkout</button>
+          </form>
+          <div id="wallet-add-err" class="status-banner status-banner--error" hidden></div>
+        </div>
+
+        <h3 class="card-heading" style="font-size:18px;margin-top:8px">Transaction history</h3>
+        ${
+          txs.length === 0
+            ? '<p class="body-muted">No wallet transactions recorded yet.</p>'
+            : txs
+                .map((tx) => {
+                  const pillCls =
+                    tx.status === 'SUCCESS'
+                      ? 'tx-status-pill--success'
+                      : tx.status === 'FAILED'
+                        ? 'tx-status-pill--failed'
+                        : 'tx-status-pill--pending';
+                  return `
+                    <div class="account-item-row">
+                      <div>
+                        <div class="account-item-row__title">${escapeHtml(tx.tx_type_label || tx.tx_type)}</div>
+                        <div class="account-item-row__meta">
+                          ${escapeHtml(tx.description || '')} · ${escapeHtml(tx.payment_method || '')} · ${escapeHtml(String(tx.created_at || '').slice(0, 10))}
+                        </div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                        <strong>${escapeHtml(formatInr(tx.amount))}</strong>
+                        <span class="tx-status-pill ${pillCls}">${escapeHtml(tx.status)}</span>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')
+        }
+      `;
+      return;
+    }
+
+    if (activeTab === 'profile') {
+      panelBody.innerHTML = `
+        <form id="profile-settings-form" class="auth-form" novalidate>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="prof-name">Full name</label>
+              <input id="prof-name" type="text" class="form-input" value="${escapeHtml(profileData.name || session.name)}" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-email">Email</label>
+              <input id="prof-email" type="email" class="form-input" value="${escapeHtml(profileData.email || session.email)}" disabled />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-phone">Phone number</label>
+              <input id="prof-phone" type="tel" class="form-input" value="${escapeHtml(profileData.phone || '')}" placeholder="9876543210" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-address">City / delivery address</label>
+              <input id="prof-address" type="text" class="form-input" value="${escapeHtml(profileData.address || '')}" placeholder="Bengaluru, IN" />
+            </div>
+          </div>
+          <div id="prof-status" class="status-banner status-banner--success" hidden></div>
+          <div id="prof-error" class="status-banner status-banner--error" hidden></div>
+          <button type="submit" class="btn-neon-sm">Save profile changes</button>
+        </form>
+      `;
+      return;
+    }
+
+    if (activeTab === 'listings') {
+      const listings = activityState.listings || [];
+      const incoming = activityState.owner_orders || [];
+      panelBody.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3 class="card-heading" style="font-size:18px">Published listings</h3>
+          <a href="./list-device.html" class="btn-neon-sm">+ List a new device</a>
+        </div>
+        ${
+          listings.length === 0
+            ? '<p class="body-muted">You have not listed any devices yet.</p>'
+            : listings
+                .map(
+                  (item) => `
+                  <div class="account-item-row">
+                    <div>
+                      <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+                      <div class="account-item-row__meta">${escapeHtml(item.category || '')} · ${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                      <strong>${escapeHtml(item.price)}</strong>
+                      <a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>
+                      <button type="button" class="btn-outline-sm" data-delete-listing="${escapeHtml(item.id)}" data-listing-name="${escapeHtml(item.name)}">Delete listing</button>
+                    </div>
+                  </div>
+                `
+                )
+                .join('')
+        }
+        <div class="section-divider" style="margin:8px 0"></div>
+        <h3 class="card-heading" style="font-size:18px">Incoming booking requests (Owner actions)</h3>
+        ${
+          incoming.length === 0
+            ? '<p class="body-muted">No incoming rental or purchase requests for your listings yet.</p>'
+            : incoming
+                .map((o) => `
+                  <div class="account-item-row">
+                    <div>
+                      <div class="account-item-row__title">#${o.order_id} · ${escapeHtml(o.name)} (${escapeHtml(o.order_type)})</div>
+                      <div class="account-item-row__meta">Customer: ${escapeHtml(o.customer_name)} · Status: ${escapeHtml(o.status)} ${o.start_date ? `· Started ${escapeHtml(o.start_date)}` : ''}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <strong>${escapeHtml(o.price)}</strong>
+                      ${o.status_code === 'PENDING' ? `<button type="button" class="btn-neon-sm" data-order-act="approve" data-order-id="${o.order_id}">Approve</button><button type="button" class="btn-outline-sm" data-order-act="reject" data-order-id="${o.order_id}">Reject</button>` : ''}
+                      ${o.status_code === 'APPROVED' || o.status_code === 'CONFIRMED' ? `<button type="button" class="btn-outline-sm" data-order-act="dispatch" data-order-id="${o.order_id}">Dispatch</button>` : ''}
+                      ${o.status_code === 'APPROVED' || o.status_code === 'DISPATCHED' || o.status_code === 'CONFIRMED' ? `<button type="button" class="btn-neon-sm" data-order-act="deliver" data-order-id="${o.order_id}">Confirm Delivery</button>` : ''}
+                      ${o.status_code === 'ACTIVE' || o.status_code === 'RETURN_REQUESTED' ? `<button type="button" class="btn-neon-sm" data-order-act="complete" data-order-id="${o.order_id}">Complete &amp; Refund Deposit</button>` : ''}
+                    </div>
+                  </div>
+                `)
+                .join('')
+        }
+      `;
+      return;
+    }
+
+    if (activeTab === 'messages') {
+      if (chatThreads.length === 0) {
+        panelBody.innerHTML = `
+          <p class="body-muted">No conversations yet. Open any device and click "Chat with owner" or "Negotiate" to start messaging.</p>
+          <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
+        `;
+        return;
+      }
+
+      const renterThreads = chatThreads.filter((t) => t.perspective !== 'owner');
+      const ownerThreads = chatThreads.filter((t) => t.perspective === 'owner');
+      const visibleThreads =
+        activeChatFilter === 'renter'
+          ? renterThreads
+          : activeChatFilter === 'owner'
+            ? ownerThreads
+            : chatThreads;
+
+      const activeThread =
+        visibleThreads.find((t) => t.thread_id === activeThreadId) ||
+        visibleThreads[0] ||
+        chatThreads[0];
+      activeThreadId = activeThread.thread_id;
+
+      const renderThreadBtn = (t) => `
+        <button type="button" class="chat-thread-btn${t.thread_id === activeThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <strong>${escapeHtml(t.peer_name)}</strong>
+            <span class="body-muted-sm" style="font-size:11px">${escapeHtml(t.counterpart_role || (t.perspective === 'owner' ? 'Renter / Buyer' : 'Owner'))}</span>
+          </div>
+          <span class="body-muted-sm">${escapeHtml(t.device_title)}</span>
+          ${t.unread_count > 0 ? `<span class="best-price-tag">${t.unread_count} new</span>` : ''}
+        </button>
+      `;
+
+      const sidebarHtml =
+        activeChatFilter === 'all'
+          ? `
+            <p class="eyebrow" style="margin-top:2px">Renting / Buying (${renterThreads.length})</p>
+            ${renterThreads.length ? renterThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No renter or buyer chats yet.</p>'}
+            <p class="eyebrow" style="margin-top:10px">Rented Out / Selling (${ownerThreads.length})</p>
+            ${ownerThreads.length ? ownerThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No incoming inquiries on your listings yet.</p>'}
+          `
+          : visibleThreads.length
+            ? visibleThreads.map(renderThreadBtn).join('')
+            : '<p class="body-muted-sm">No conversations in this section yet.</p>';
+
+      panelBody.innerHTML = `
+        <div class="account-tabs" style="margin-bottom:4px" role="tablist" aria-label="Chat sections">
+          <button type="button" class="account-tab-btn${activeChatFilter === 'all' ? ' account-tab-btn--active' : ''}" data-chat-filter="all">All (${chatThreads.length})</button>
+          <button type="button" class="account-tab-btn${activeChatFilter === 'renter' ? ' account-tab-btn--active' : ''}" data-chat-filter="renter">Renting / Buying (${renterThreads.length})</button>
+          <button type="button" class="account-tab-btn${activeChatFilter === 'owner' ? ' account-tab-btn--active' : ''}" data-chat-filter="owner">Rented Out / Selling (${ownerThreads.length})</button>
+        </div>
+        <div class="chat-layout">
+          <div class="chat-threads">
+            ${sidebarHtml}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <strong>${escapeHtml(activeThread.peer_name)}</strong>
+                <span class="pill-badge" style="margin-left:6px">${escapeHtml(activeThread.perspective === 'owner' ? 'Rented Out / Selling' : 'Renting / Buying')}</span>
+                <div class="body-muted-sm">${escapeHtml(activeThread.device_title)}</div>
+              </div>
+              ${activeThread.device_slug ? `<a href="./device.html?id=${encodeURIComponent(activeThread.device_slug)}" class="btn-outline-sm">Open device</a>` : ''}
+            </div>
+            <div class="chat-messages">
+              ${activeThread.messages
+                .map(
+                  (m) => `
+                  <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
+                    <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
+                    <div>${escapeHtml(m.body)}</div>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+            <form id="account-chat-reply-form" style="display:flex;gap:8px;flex-wrap:wrap" novalidate>
+              <input id="account-chat-reply-input" type="text" class="form-input" style="flex:1;min-width:180px" placeholder="Write a reply..." required />
+              <button type="submit" class="btn-neon-sm">Send</button>
+            </form>
+            <div id="account-chat-err" class="status-banner status-banner--error" hidden></div>
+          </div>
+        </div>
+      `;
+      return;
+    }
