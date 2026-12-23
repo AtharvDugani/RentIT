@@ -4070,6 +4070,95 @@ function initAccountPage() {
       return;
     }
 
+    if (activeTab === 'messages') {
+      if (chatThreads.length === 0) {
+        panelBody.innerHTML = `
+          <p class="body-muted">No conversations yet. Open any device and click "Chat with owner" or "Negotiate" to start messaging.</p>
+          <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
+        `;
+        return;
+      }
+
+      const renterThreads = chatThreads.filter((t) => t.perspective !== 'owner');
+      const ownerThreads = chatThreads.filter((t) => t.perspective === 'owner');
+      const visibleThreads =
+        activeChatFilter === 'renter'
+          ? renterThreads
+          : activeChatFilter === 'owner'
+            ? ownerThreads
+            : chatThreads;
+
+      const activeThread =
+        visibleThreads.find((t) => t.thread_id === activeThreadId) ||
+        visibleThreads[0] ||
+        chatThreads[0];
+      activeThreadId = activeThread.thread_id;
+
+      const renderThreadBtn = (t) => `
+        <button type="button" class="chat-thread-btn${t.thread_id === activeThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <strong>${escapeHtml(t.peer_name)}</strong>
+            <span class="body-muted-sm" style="font-size:11px">${escapeHtml(t.counterpart_role || (t.perspective === 'owner' ? 'Renter / Buyer' : 'Owner'))}</span>
+          </div>
+          <span class="body-muted-sm">${escapeHtml(t.device_title)}</span>
+          ${t.unread_count > 0 ? `<span class="best-price-tag">${t.unread_count} new</span>` : ''}
+        </button>
+      `;
+
+      const sidebarHtml =
+        activeChatFilter === 'all'
+          ? `
+            <p class="eyebrow" style="margin-top:2px">Renting / Buying (${renterThreads.length})</p>
+            ${renterThreads.length ? renterThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No renter or buyer chats yet.</p>'}
+            <p class="eyebrow" style="margin-top:10px">Rented Out / Selling (${ownerThreads.length})</p>
+            ${ownerThreads.length ? ownerThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No incoming inquiries on your listings yet.</p>'}
+          `
+          : visibleThreads.length
+            ? visibleThreads.map(renderThreadBtn).join('')
+            : '<p class="body-muted-sm">No conversations in this section yet.</p>';
+
+      panelBody.innerHTML = `
+        <div class="account-tabs" style="margin-bottom:4px" role="tablist" aria-label="Chat sections">
+          <button type="button" class="account-tab-btn${activeChatFilter === 'all' ? ' account-tab-btn--active' : ''}" data-chat-filter="all">All (${chatThreads.length})</button>
+          <button type="button" class="account-tab-btn${activeChatFilter === 'renter' ? ' account-tab-btn--active' : ''}" data-chat-filter="renter">Renting / Buying (${renterThreads.length})</button>
+          <button type="button" class="account-tab-btn${activeChatFilter === 'owner' ? ' account-tab-btn--active' : ''}" data-chat-filter="owner">Rented Out / Selling (${ownerThreads.length})</button>
+        </div>
+        <div class="chat-layout">
+          <div class="chat-threads">
+            ${sidebarHtml}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <strong>${escapeHtml(activeThread.peer_name)}</strong>
+                <span class="pill-badge" style="margin-left:6px">${escapeHtml(activeThread.perspective === 'owner' ? 'Rented Out / Selling' : 'Renting / Buying')}</span>
+                <div class="body-muted-sm">${escapeHtml(activeThread.device_title)}</div>
+              </div>
+              ${activeThread.device_slug ? `<a href="./device.html?id=${encodeURIComponent(activeThread.device_slug)}" class="btn-outline-sm">Open device</a>` : ''}
+            </div>
+            <div class="chat-messages">
+              ${activeThread.messages
+                .map(
+                  (m) => `
+                  <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
+                    <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
+                    <div>${escapeHtml(m.body)}</div>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+            <form id="account-chat-reply-form" style="display:flex;gap:8px;flex-wrap:wrap" novalidate>
+              <input id="account-chat-reply-input" type="text" class="form-input" style="flex:1;min-width:180px" placeholder="Write a reply..." required />
+              <button type="submit" class="btn-neon-sm">Send</button>
+            </form>
+            <div id="account-chat-err" class="status-banner status-banner--error" hidden></div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
     const items = activityState[activeTab] || [];
     if (items.length === 0) {
       panelBody.innerHTML = `
@@ -4107,7 +4196,276 @@ function initAccountPage() {
         .join('');
   }
 
-  tabBtns.forEach((btn) => btn.addEventListener('click', () => { activeTab = btn.dataset.accountTab || 'dashboard'; renderTab(); }));
+  panelBody?.addEventListener('submit', async (e) => {
+    if (e.target.id === 'wallet-add-form') {
+      e.preventDefault();
+      const amtInput = document.getElementById('wallet-topup-amount');
+      const addErr = document.getElementById('wallet-add-err');
+      if (addErr) addErr.hidden = true;
+      const amount = Number(amtInput?.value || 0);
+      if (!Number.isFinite(amount) || amount < 100 || amount > 100000) {
+        if (addErr) {
+          addErr.textContent = 'Enter a valid amount between ₹100 and ₹1,00,000.';
+          addErr.hidden = false;
+        }
+        return;
+      }
+      if (!getApiBase()) {
+        if (addErr) {
+          addErr.textContent = 'Wallet payment checkout requires the Django backend server (http://127.0.0.1:8000).';
+          addErr.hidden = false;
+        }
+        return;
+      }
+      activeGatewayOrderId = null;
+      if (walletSummary) walletSummary.textContent = `Top-up amount: ${formatInr(amount)}. Choose your payment method below to complete verification.`;
+      if (walletErr) walletErr.hidden = true;
+      if (walletModal) {
+        walletModal.dataset.amount = String(amount);
+        walletModal.hidden = false;
+      }
+      return;
+    }
+
+    if (e.target.id === 'account-chat-reply-form') {
+      e.preventDefault();
+      const activeThread = chatThreads.find((t) => t.thread_id === activeThreadId) || chatThreads[0];
+      const inp = document.getElementById('account-chat-reply-input');
+      const errEl = document.getElementById('account-chat-err');
+      if (errEl) errEl.hidden = true;
+      const body = inp?.value.trim() || '';
+      if (!activeThread || !body) return;
+      try {
+        await apiRequest('/api/chat/send', {
+          method: 'POST',
+          body: JSON.stringify({
+            recipient_id: activeThread.peer_id,
+            device: activeThread.device_slug,
+            body,
+          }),
+        });
+        await refreshAccountData();
+        renderTab();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not send reply.';
+          errEl.hidden = false;
+        }
+      }
+      return;
+    }
+
+    if (e.target.id === 'profile-settings-form') {
+      e.preventDefault();
+      const name = document.getElementById('prof-name')?.value.trim() || '';
+      const phone = document.getElementById('prof-phone')?.value.trim() || '';
+      const address = document.getElementById('prof-address')?.value.trim() || '';
+      const st = document.getElementById('prof-status');
+      const er = document.getElementById('prof-error');
+      if (st) st.hidden = true;
+      if (er) er.hidden = true;
+      try {
+        if (getApiBase()) {
+          const res = await apiRequest('/api/auth/me', {
+            method: 'PATCH',
+            body: JSON.stringify({ name, phone, address }),
+          });
+          profileData = res.user || res;
+          saveSession(profileData.name, profileData.email, profileData.role, profileData.wallet_balance);
+          updateAuthNavigation();
+        } else {
+          saveSession(name, session.email, session.role);
+        }
+        if (st) {
+          st.textContent = 'Profile settings saved.';
+          st.hidden = false;
+        }
+      } catch (err) {
+        if (er) {
+          er.textContent = err.message || 'Could not save profile.';
+          er.hidden = false;
+        }
+      }
+    }
+  });
+
+  async function processWalletPayment(outcome) {
+    if (!walletModal || !getApiBase()) return;
+    const amount = Number(walletModal.dataset.amount || 0);
+    const method = walletMethodSel?.value || 'UPI';
+    if (walletErr) walletErr.hidden = true;
+    walletConfirmBtn.disabled = true;
+    walletFailBtn.disabled = true;
+    try {
+      const initRes = await apiRequest('/api/wallet/topup/initiate', {
+        method: 'POST',
+        body: JSON.stringify({ amount, payment_method: method }),
+      });
+      activeGatewayOrderId = initRes.gateway_order_id;
+      const confRes = await apiRequest('/api/wallet/topup/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ gateway_order_id: activeGatewayOrderId, outcome }),
+      });
+      walletModal.hidden = true;
+      await refreshAccountData();
+      updateAuthNavigation();
+      renderTab();
+      showSiteToast(confRes.message || 'Wallet updated.');
+    } catch (err) {
+      await refreshAccountData();
+      renderTab();
+      if (walletErr) {
+        walletErr.textContent = err.message || 'Payment verification failed.';
+        walletErr.hidden = false;
+      }
+    } finally {
+      walletConfirmBtn.disabled = false;
+      walletFailBtn.disabled = false;
+    }
+  }
+
+  walletConfirmBtn?.addEventListener('click', () => processWalletPayment('SUCCESS'));
+  walletFailBtn?.addEventListener('click', () => processWalletPayment('FAILED'));
+  walletCancelBtn?.addEventListener('click', () => {
+    if (walletModal) walletModal.hidden = true;
+  });
+
+  panelBody?.addEventListener('click', async (e) => {
+    const chatFilterBtn = e.target.closest('[data-chat-filter]');
+    if (chatFilterBtn) {
+      activeChatFilter = chatFilterBtn.dataset.chatFilter || 'all';
+      renderTab();
+      return;
+    }
+
+    const threadBtn = e.target.closest('[data-chat-thread]');
+    if (threadBtn) {
+      activeThreadId = threadBtn.dataset.chatThread;
+      const th = chatThreads.find((t) => t.thread_id === activeThreadId);
+      if (th && th.unread_count > 0 && getApiBase()) {
+        th.unread_count = 0;
+        apiRequest('/api/chat/read', {
+          method: 'POST',
+          body: JSON.stringify({ peer_id: th.peer_id, device_slug: th.device_slug }),
+        }).catch(() => null);
+      }
+      renderTab();
+      return;
+    }
+
+    const jump = e.target.closest('[data-jump-tab]');
+    if (jump) {
+      activeTab = jump.dataset.jumpTab;
+      renderTab();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-listing]');
+    if (delBtn) {
+      const id = delBtn.dataset.deleteListing;
+      const name = delBtn.dataset.listingName || id;
+      openConfirmModal(
+        'Delete listing?',
+        `Delete "${name}"? Its category will remain intact. Active bookings cannot be deleted.`,
+        async () => {
+          try {
+            if (getApiBase()) {
+              await apiRequest(`/api/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              await syncProductsFromBackend();
+              await refreshAccountData();
+            } else {
+              const cat = getProducts(true).filter((p) => p.id !== id);
+              safeStorageSet(PRODUCTS_KEY, cat);
+              activityState.listings = activityState.listings.filter((l) => l.id !== id);
+              safeStorageSet(ACCOUNT_KEY, activityState);
+            }
+            renderTab();
+            showSiteToast(`Deleted "${name}". Category remains available.`);
+          } catch (err) {
+            showSiteToast(err.message || 'Could not delete listing.');
+          }
+        }
+      );
+      return;
+    }
+
+    const ordBtn = e.target.closest('[data-order-act]');
+    if (ordBtn && getApiBase()) {
+      const orderId = ordBtn.dataset.orderId;
+      const action = ordBtn.dataset.orderAct;
+      try {
+        await apiRequest(`/api/orders/${orderId}/${action}`, { method: 'POST', body: '{}' });
+        await refreshAccountData();
+        renderTab();
+        showSiteToast(`Order #${orderId} updated (${action}).`);
+      } catch (err) {
+        showSiteToast(err.message || 'Action failed.');
+      }
+      return;
+    }
+
+    const retBtn = e.target.closest('[data-order-return]');
+    if (retBtn && getApiBase()) {
+      const orderId = retBtn.dataset.orderReturn;
+      const reason =
+        retBtn.dataset.orderType === 'orders'
+          ? 'Product not as described — return requested'
+          : 'Rental period complete — returning device';
+      try {
+        await apiRequest(`/api/orders/${orderId}/request-return`, {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        });
+        await refreshAccountData();
+        renderTab();
+        showSiteToast(`Return requested for Order #${orderId}.`);
+      } catch (err) {
+        showSiteToast(err.message || 'Could not request return.');
+      }
+      return;
+    }
+
+    const wishCartBtn = e.target.closest('[data-wishlist-cart]');
+    if (wishCartBtn) {
+      const prod = getProducts(false).find((p) => p.id === wishCartBtn.dataset.wishlistCart);
+      if (prod) {
+        addToCart(prod.id, 'rent', DEFAULT_MIN_DAYS);
+        showSiteToast(`Added "${prod.name}" (15d) to cart.`);
+      }
+      return;
+    }
+
+    const rmBtn = e.target.closest('[data-remove-idx]');
+    if (rmBtn) {
+      const idx = Number(rmBtn.dataset.removeIdx);
+      const refId = rmBtn.dataset.removeId;
+      if (activeTab === 'wishlist' && getApiBase() && refId) {
+        await apiRequest(`/api/account/wishlist/${encodeURIComponent(refId)}`, { method: 'DELETE' }).catch(() => null);
+        await refreshAccountData();
+      } else {
+        if (Array.isArray(activityState[activeTab]) && idx >= 0 && idx < activityState[activeTab].length) {
+          activityState[activeTab].splice(idx, 1);
+          safeStorageSet(ACCOUNT_KEY, activityState);
+        }
+      }
+      renderTab();
+    }
+  });
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.accountTab || 'dashboard';
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('tab', activeTab);
+        window.history.replaceState(null, '', nextUrl.toString());
+      } catch {
+        // Ignore history API issues
+      }
+      renderTab();
+    });
+  });
+
   renderTab();
   refreshAccountData().then(renderTab);
 }
