@@ -3149,7 +3149,230 @@ function initComparePage() {
   }
 }
 
-function initCartPage() {}
+// 8. Cart & Checkout Page (Delivery-driven start date + End-Date Calendar 15d–180d)
+function initCartPage() {
+  const listEl = document.getElementById('cart-items-list');
+  if (!listEl) return;
+
+  let catalog = getProducts(false);
+  const emptyEl = document.getElementById('cart-empty');
+  const clearBtn = document.getElementById('clear-cart-btn');
+  const deliveryStartNote = document.getElementById('cart-delivery-start-note');
+  const endDateWrap = document.getElementById('cart-end-date-wrap');
+  const endDateInput = document.getElementById('cart-end-date');
+  const returnNoteEl = document.getElementById('cart-return-note');
+  const handoffSelect = document.getElementById('cart-handoff');
+  const promoForm = document.getElementById('cart-promo-form');
+  const promoInput = document.getElementById('cart-promo-input');
+  const promoMsg = document.getElementById('cart-promo-msg');
+  const checkoutBtn = document.getElementById('checkout-btn');
+  const statusEl = document.getElementById('checkout-status');
+  const errorEl = document.getElementById('checkout-error');
+
+  const estDeliveryIso = getEstimatedDeliveryDateStr();
+  if (deliveryStartNote) {
+    deliveryStartNote.textContent = `Starts on confirmed delivery (est. ${estDeliveryIso})`;
+  }
+  if (endDateInput) {
+    endDateInput.min = addDaysToIso(estDeliveryIso, DEFAULT_MIN_DAYS);
+    endDateInput.max = addDaysToIso(estDeliveryIso, DEFAULT_MAX_DAYS);
+    if (!endDateInput.value) endDateInput.value = endDateInput.min;
+  }
+
+  const PROMOS = Object.freeze({ RENT10: 0.1, WEEKEND15: 0.15 });
+  let appliedPromo = '';
+
+  function getActiveRentalDays() {
+    if (!endDateInput?.value) return { valid: true, days: DEFAULT_MIN_DAYS, err: '' };
+    const diff = diffDaysBetweenIso(estDeliveryIso, endDateInput.value);
+    if (diff < DEFAULT_MIN_DAYS) {
+      return {
+        valid: false,
+        days: DEFAULT_MIN_DAYS,
+        err: `Expected return date must be at least 15 days after delivery (${endDateInput.min}).`,
+      };
+    }
+    if (diff > DEFAULT_MAX_DAYS) {
+      return {
+        valid: false,
+        days: DEFAULT_MAX_DAYS,
+        err: `Expected return date cannot exceed 6 months (180 days) after delivery (${endDateInput.max}).`,
+      };
+    }
+    return { valid: true, days: diff, err: '' };
+  }
+
+  function renderCart() {
+    const rawCart = getCart();
+    const items = rawCart
+      .map((entry) => {
+        const product = catalog.find((p) => p.id === entry.id);
+        return product ? { entry, product } : null;
+      })
+      .filter(Boolean);
+
+    if (items.length !== rawCart.length) saveCart(items.map((x) => x.entry));
+
+    const dateCheck = getActiveRentalDays();
+    const hasRentals = items.some(({ entry }) => entry.mode === 'rent');
+
+    if (endDateWrap) endDateWrap.hidden = !hasRentals && items.length > 0;
+    if (clearBtn) clearBtn.hidden = items.length === 0;
+    if (emptyEl) emptyEl.hidden = items.length > 0;
+
+    if (items.length === 0) {
+      listEl.innerHTML = '';
+    } else {
+      listEl.innerHTML = items
+        .map(({ entry, product }, idx) => {
+          const quote = calculateRentalQuote(product, dateCheck.days, 'pickup');
+          const linePrice = entry.mode === 'buy' ? product.buyPrice : quote.rentalCharge;
+          return `
+            <div class="cart-item">
+              <div class="cart-item__left">
+                <img src="${escapeHtml(sanitizeUrl(product.image))}" alt="${escapeHtml(product.name)}" class="cart-item__img" style="object-fit:contain" />
+                <div>
+                  <p class="eyebrow">${escapeHtml(product.categoryLabel)}</p>
+                  <div class="account-item-row__title">${escapeHtml(product.name)}</div>
+                  <div class="account-item-row__meta">
+                    ${
+                      entry.mode === 'buy'
+                        ? `Direct buy: ${escapeHtml(formatInr(product.buyPrice))}`
+                        : `${dateCheck.days}d rental · Refundable deposit ${escapeHtml(formatInr(quote.securityDeposit))}`
+                    }
+                  </div>
+                </div>
+              </div>
+              <div class="cart-item__controls">
+                <select class="cart-mini-input" data-cart-mode="${idx}" aria-label="Order type">
+                  <option value="rent" ${entry.mode === 'rent' ? 'selected' : ''}>Rent</option>
+                  <option value="buy" ${entry.mode === 'buy' ? 'selected' : ''}>Buy</option>
+                </select>
+                <strong>${escapeHtml(formatInr(linePrice))}</strong>
+                <button type="button" class="btn-outline-sm" data-cart-remove="${idx}">Remove</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    if (returnNoteEl) {
+      if (!hasRentals) {
+        returnNoteEl.textContent = '';
+      } else if (!dateCheck.valid) {
+        returnNoteEl.textContent = dateCheck.err;
+        returnNoteEl.style.color = '#8f2323';
+      } else {
+        returnNoteEl.textContent = `Duration: ${dateCheck.days} days · Expected return: ${endDateInput?.value}`;
+        returnNoteEl.style.color = '#475c50';
+      }
+    }
+
+    let subtotal = 0;
+    let deposit = 0;
+    items.forEach(({ entry, product }) => {
+      if (entry.mode === 'buy') {
+        subtotal += product.buyPrice;
+      } else {
+        const q = calculateRentalQuote(product, dateCheck.days, 'pickup');
+        subtotal += q.rentalCharge;
+        deposit += q.securityDeposit;
+      }
+    });
+
+    const deliveryFee = items.length > 0 && handoffSelect?.value === 'delivery' ? 150 : 0;
+    const discountRate = PROMOS[appliedPromo] || 0;
+    const discount = Math.round(subtotal * discountRate);
+    const preWalletTotal = Math.max(0, subtotal + deliveryFee - discount + deposit);
+
+    const session = getSession();
+    const walletWrap = document.getElementById('cart-wallet-wrap');
+    const walletCheckbox = document.getElementById('cart-use-wallet');
+    const walletLabel = document.getElementById('cart-wallet-label');
+    const walletRow = document.getElementById('cart-wallet-row');
+    const localWallet = Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance);
+    const walletBalance = Number.isFinite(localWallet) && localWallet >= 0 ? localWallet : 0;
+
+    if (walletWrap && walletLabel) {
+      walletWrap.hidden = !session || items.length === 0 || walletBalance <= 0;
+      walletLabel.textContent = `Apply RentIT Wallet credits (${formatInr(walletBalance)} available)`;
+    }
+
+    const walletApplied =
+      session && walletCheckbox?.checked && preWalletTotal > 0 ? Math.min(walletBalance, preWalletTotal) : 0;
+    if (walletRow) walletRow.hidden = walletApplied === 0;
+    const walletDiscountEl = document.getElementById('cart-wallet-discount');
+    if (walletDiscountEl) walletDiscountEl.textContent = `-${formatInr(walletApplied)}`;
+
+    const total = Math.max(0, preWalletTotal - walletApplied);
+    document.getElementById('cart-subtotal').textContent = formatInr(subtotal);
+    document.getElementById('cart-delivery').textContent = formatInr(deliveryFee);
+    document.getElementById('cart-discount').textContent = `-${formatInr(discount)}`;
+    document.getElementById('cart-deposit').textContent = formatInr(deposit);
+    document.getElementById('cart-total').textContent = formatInr(total);
+    if (checkoutBtn) checkoutBtn.disabled = items.length === 0 || (hasRentals && !dateCheck.valid);
+
+    return { walletApplied, walletBalance, dateCheck };
+  }
+
+  listEl.addEventListener('change', (e) => {
+    const modeSel = e.target.closest('[data-cart-mode]');
+    if (!modeSel) return;
+    const idx = Number(modeSel.dataset.cartMode);
+    const cart = getCart();
+    if (cart[idx]) {
+      cart[idx].mode = modeSel.value === 'buy' ? 'buy' : 'rent';
+      saveCart(cart);
+      renderCart();
+    }
+  });
+
+  listEl.addEventListener('click', (e) => {
+    const rmBtn = e.target.closest('[data-cart-remove]');
+    if (!rmBtn) return;
+    const cart = getCart();
+    cart.splice(Number(rmBtn.dataset.cartRemove), 1);
+    saveCart(cart);
+    renderCart();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    appliedPromo = '';
+    if (promoInput) promoInput.value = '';
+    if (promoMsg) promoMsg.hidden = true;
+    const cb = document.getElementById('cart-use-wallet');
+    if (cb) cb.checked = false;
+    saveCart([]);
+    renderCart();
+  });
+
+  endDateInput?.addEventListener('change', renderCart);
+  handoffSelect?.addEventListener('change', renderCart);
+  document.getElementById('cart-use-wallet')?.addEventListener('change', renderCart);
+
+  promoForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = (promoInput?.value || '').trim().toUpperCase();
+    if (!code) {
+      appliedPromo = '';
+      if (promoMsg) promoMsg.hidden = true;
+    } else if (PROMOS[code]) {
+      appliedPromo = code;
+      if (promoMsg) {
+        promoMsg.textContent = `Applied ${code} (${Math.round(PROMOS[code] * 100)}% off rental subtotal).`;
+        promoMsg.hidden = false;
+      }
+    } else if (promoMsg) {
+      appliedPromo = '';
+      promoMsg.textContent = 'Invalid promo code. Try RENT10 or WEEKEND15.';
+      promoMsg.hidden = false;
+    }
+    renderCart();
+  });
+
+  renderCart();
+}
 
 // 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
 function initAccountPage() {
