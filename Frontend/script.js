@@ -3371,7 +3371,248 @@ function initCartPage() {
     renderCart();
   });
 
+  const chkModal = document.getElementById('checkout-payment-modal');
+  const chkRef = document.getElementById('chk-modal-ref');
+  const chkSummary = document.getElementById('chk-modal-summary');
+  const chkMethodSection = document.getElementById('chk-method-section');
+  const chkMethodBtns = document.querySelectorAll('[data-chk-method]');
+  const chkPanelUpi = document.getElementById('chk-panel-upi');
+  const chkPanelBank = document.getElementById('chk-panel-netbanking');
+  const chkPanelCard = document.getElementById('chk-panel-card');
+  const chkErr = document.getElementById('chk-modal-error');
+  const chkConfirmBtn = document.getElementById('chk-pay-confirm-btn');
+  const chkFailBtn = document.getElementById('chk-pay-fail-btn');
+  const chkCancelBtn = document.getElementById('chk-pay-cancel-btn');
+  const receiptEl = document.getElementById('checkout-receipt');
+
+  let activeCheckoutGatewayOrderId = null;
+  let activeCheckoutMethod = 'UPI';
+  let activeCheckoutPayable = 0;
+
+  function setCheckoutMethod(method) {
+    activeCheckoutMethod = method;
+    chkMethodBtns.forEach((b) => b.classList.toggle('account-tab-btn--active', b.dataset.chkMethod === method));
+    if (chkPanelUpi) chkPanelUpi.hidden = method !== 'UPI';
+    if (chkPanelBank) chkPanelBank.hidden = method !== 'NETBANKING';
+    if (chkPanelCard) chkPanelCard.hidden = method !== 'CARD_TOKENIZED';
+  }
+
+  chkMethodBtns.forEach((b) => b.addEventListener('click', () => setCheckoutMethod(b.dataset.chkMethod || 'UPI')));
+
+  function buildCheckoutPaymentLabel() {
+    if (activeCheckoutPayable <= 0) return 'RentIT Wallet Credits';
+    if (activeCheckoutMethod === 'UPI') {
+      const vpa = document.getElementById('chk-upi-id')?.value.trim() || '';
+      if (!/^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$/.test(vpa)) {
+        throw new Error('Enter a valid UPI ID (e.g. name@okaxis).');
+      }
+      return `UPI (${vpa})`;
+    }
+    if (activeCheckoutMethod === 'NETBANKING') {
+      const bank = document.getElementById('chk-bank-select')?.value || 'HDFC Bank';
+      return `NetBanking (${bank})`;
+    }
+    const holder = document.getElementById('chk-card-holder')?.value.trim() || '';
+    const last4 = document.getElementById('chk-card-last4')?.value.trim() || '';
+    if (!holder || !/^\d{4}$/.test(last4)) {
+      throw new Error('Enter cardholder name and 4-digit card mask.');
+    }
+    return `Tokenized Card (${holder} · •••• ${last4})`;
+  }
+
+  function renderReceipt(res) {
+    if (!receiptEl) return;
+    receiptEl.innerHTML = `
+      <p class="eyebrow">Verified Payment Receipt</p>
+      <div class="kv-row"><span>Order IDs</span><strong>#${(res.order_ids || []).join(', #')}</strong></div>
+      ${res.gateway_payment_id ? `<div class="kv-row"><span>Transaction ID</span><strong>${escapeHtml(res.gateway_payment_id)}</strong></div>` : ''}
+      <div class="kv-row"><span>Method</span><strong>${escapeHtml(res.payment_label || res.payment_method || 'Verified')}</strong></div>
+      <div class="kv-row"><span>Paid via gateway</span><strong>${escapeHtml(formatInr(res.total_paid ?? 0))}</strong></div>
+      ${res.wallet_used > 0 ? `<div class="kv-row"><span>Wallet credits used</span><strong>${escapeHtml(formatInr(res.wallet_used))}</strong></div>` : ''}
+      <div class="kv-row"><span>Refundable deposit held</span><strong>${escapeHtml(formatInr(res.deposit ?? 0))}</strong></div>
+      <div class="kv-row"><span>Est. delivery (rental start)</span><strong>${escapeHtml(res.estimated_delivery_date || '')}</strong></div>
+    `;
+    receiptEl.hidden = false;
+  }
+
+  checkoutBtn?.addEventListener('click', async () => {
+    if (statusEl) statusEl.hidden = true;
+    if (errorEl) errorEl.hidden = true;
+    if (receiptEl) receiptEl.hidden = true;
+    const items = getCart();
+    if (items.length === 0) return;
+
+    const session = getSession();
+    if (!session) {
+      if (errorEl) {
+        errorEl.innerHTML = 'Please <a href="./login.html?next=cart" style="text-decoration:underline">sign in</a> to proceed to payment.';
+        errorEl.hidden = false;
+      }
+      return;
+    }
+
+    const summary = renderCart();
+    if (!summary.dateCheck.valid) {
+      if (errorEl) {
+        errorEl.textContent = summary.dateCheck.err;
+        errorEl.hidden = false;
+      }
+      return;
+    }
+
+    checkoutBtn.disabled = true;
+    try {
+      if (getApiBase()) {
+        const initRes = await apiRequest('/api/checkout/initiate', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: items.map((i) => ({ id: i.id, mode: i.mode, days: summary.dateCheck.days, endDate: endDateInput?.value })),
+            endDate: endDateInput?.value || '',
+            handoff: handoffSelect?.value || 'delivery',
+            promoCode: appliedPromo,
+            useWallet: Boolean(document.getElementById('cart-use-wallet')?.checked),
+            payment_method: activeCheckoutMethod,
+          }),
+        });
+
+        activeCheckoutGatewayOrderId = initRes.gateway_order_id;
+        const b = initRes.breakdown || {};
+        activeCheckoutPayable = Number(b.payable_amount || 0);
+
+        if (chkRef) chkRef.textContent = `Order Ref: ${activeCheckoutGatewayOrderId}`;
+        if (chkSummary) {
+          chkSummary.innerHTML = `
+            <div class="kv-row"><span>Rental / purchase subtotal</span><strong>${escapeHtml(formatInr(b.subtotal))}</strong></div>
+            <div class="kv-row"><span>Delivery fee</span><strong>${escapeHtml(formatInr(b.delivery_fee))}</strong></div>
+            <div class="kv-row"><span>Promo discount</span><strong>-${escapeHtml(formatInr(b.promo_discount))}</strong></div>
+            <div class="kv-row"><span>Refundable security deposit</span><strong>${escapeHtml(formatInr(b.deposit))}</strong></div>
+            ${b.wallet_used > 0 ? `<div class="kv-row"><span>Wallet credits applied</span><strong>-${escapeHtml(formatInr(b.wallet_used))}</strong></div>` : ''}
+            <div class="section-divider"></div>
+            <div class="kv-row"><strong>Payable now</strong><strong>${escapeHtml(formatInr(activeCheckoutPayable))}</strong></div>
+          `;
+        }
+        if (chkMethodSection) chkMethodSection.hidden = activeCheckoutPayable <= 0;
+        if (chkConfirmBtn) {
+          chkConfirmBtn.textContent =
+            activeCheckoutPayable <= 0 ? 'Confirm using Wallet Credits' : `Pay ${formatInr(activeCheckoutPayable)} securely`;
+        }
+        if (chkErr) chkErr.hidden = true;
+        if (chkModal) chkModal.hidden = false;
+        return;
+      }
+
+      // Local static fallback
+      items.forEach((entry) => {
+        const prod = catalog.find((p) => p.id === entry.id);
+        if (!prod) return;
+        if (entry.mode === 'buy') {
+          recordAccountActivity('orders', { id: prod.id, name: prod.name, price: formatInr(prod.buyPrice), status: 'Confirmed', status_code: 'CONFIRMED' });
+        } else {
+          const q = calculateRentalQuote(prod, summary.dateCheck.days, 'pickup');
+          recordAccountActivity('rentals', {
+            id: prod.id,
+            name: `${prod.name} (${summary.dateCheck.days}d)`,
+            price: formatInr(q.rentalCharge),
+            status: 'Pending Approval',
+            status_code: 'PENDING',
+            date: `Ends ${endDateInput?.value} (starts on delivery)`,
+          });
+        }
+      });
+      if (summary.walletApplied > 0) {
+        safeStorageSet(WALLET_KEY, { balance: Math.max(0, summary.walletBalance - summary.walletApplied) });
+      }
+      saveCart([]);
+      appliedPromo = '';
+      renderCart();
+      if (statusEl) {
+        statusEl.innerHTML = 'Booking request submitted! <a href="./account.html?tab=rentals" style="text-decoration:underline">View in My rentals</a>.';
+        statusEl.hidden = false;
+      }
+    } catch (err) {
+      if (errorEl) {
+        errorEl.textContent = err.message || 'Could not start payment checkout.';
+        errorEl.hidden = false;
+      }
+    } finally {
+      checkoutBtn.disabled = getCart().length === 0;
+    }
+  });
+
+  async function submitCheckoutGateway(outcome) {
+    if (!activeCheckoutGatewayOrderId || !getApiBase()) return;
+    if (chkErr) chkErr.hidden = true;
+    let label = '';
+    if (outcome === 'SUCCESS') {
+      try {
+        label = buildCheckoutPaymentLabel();
+      } catch (valErr) {
+        if (chkErr) {
+          chkErr.textContent = valErr.message;
+          chkErr.hidden = false;
+        }
+        return;
+      }
+    }
+    chkConfirmBtn.disabled = true;
+    chkFailBtn.disabled = true;
+    try {
+      const res = await apiRequest('/api/checkout/confirm', {
+        method: 'POST',
+        body: JSON.stringify({
+          gateway_order_id: activeCheckoutGatewayOrderId,
+          payment_method: activeCheckoutPayable <= 0 ? 'WALLET' : activeCheckoutMethod,
+          payment_label: label,
+          outcome,
+        }),
+      });
+      const session = getSession();
+      if (session && typeof res.wallet_balance === 'number') {
+        saveSession(session.name, session.email, session.role, res.wallet_balance);
+      }
+      if (chkModal) chkModal.hidden = true;
+      saveCart([]);
+      appliedPromo = '';
+      renderCart();
+      if (statusEl) {
+        statusEl.innerHTML = `${escapeHtml(res.message)} <a href="./account.html?tab=rentals" style="text-decoration:underline">Track in My rentals</a>.`;
+        statusEl.hidden = false;
+      }
+      renderReceipt(res);
+    } catch (err) {
+      if (chkErr) {
+        chkErr.textContent = err.message || 'Payment verification failed.';
+        chkErr.hidden = false;
+      }
+    } finally {
+      chkConfirmBtn.disabled = false;
+      chkFailBtn.disabled = false;
+    }
+  }
+
+  chkConfirmBtn?.addEventListener('click', () => submitCheckoutGateway('SUCCESS'));
+  chkFailBtn?.addEventListener('click', () => submitCheckoutGateway('FAILED'));
+  chkCancelBtn?.addEventListener('click', () => {
+    if (chkModal) chkModal.hidden = true;
+  });
+
   renderCart();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      renderCart();
+    });
+    if (getSession()) {
+      apiRequest('/api/wallet', { method: 'GET' })
+        .then((res) => {
+          if (res && typeof res.wallet_balance === 'number') {
+            safeStorageSet(WALLET_KEY, { balance: res.wallet_balance });
+            renderCart();
+          }
+        })
+        .catch(() => null);
+    }
+  }
 }
 
 // 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
