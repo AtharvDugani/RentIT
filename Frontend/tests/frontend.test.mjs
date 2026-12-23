@@ -205,3 +205,55 @@ test('all local HTML href/src asset links resolve and public pages do not expose
     }
   }
 });
+
+test('pricing recommendation keeps rental costs fair and rejects unreasonable rates', () => {
+  const { Store } = loadRentitStore();
+  const projectorPricing = Store.calculateRecommendedPricing({
+    marketValue: 48000,
+    category: 'projectors',
+    condition: 'VERY_GOOD',
+    ageMonths: 12,
+  });
+  assert.ok(projectorPricing.recommended15Day < 48000 * 0.15);
+  assert.ok(projectorPricing.securityDeposit > 0);
+
+  const high = Store.calculateRecommendedPricing({
+    marketValue: 48000,
+    category: 'projectors',
+    condition: 'VERY_GOOD',
+    ageMonths: 12,
+    proposedDailyRate: 2500,
+  });
+  assert.equal(high.isUnreasonable, true);
+});
+
+test('compare helper strictly rejects mixing different product categories', () => {
+  const { Store } = loadRentitStore();
+  const addedLaptop = Store.toggleCompareId('macbook-air-m3');
+  assert.equal(addedLaptop.added, true);
+
+  const mixedProjector = Store.toggleCompareId('epson-home-cinema-1080');
+  assert.equal(mixedProjector.added, false);
+  assert.equal(mixedProjector.categoryConflict, true);
+
+  const sameCategory = Store.toggleCompareId('thinkpad-x1-carbon-gen12');
+  assert.equal(sameCategory.added, true);
+});
+
+test('UI templates remove View buttons on cards, enforce multi-image upload, and use end-date checkout', () => {
+  const listHtml = fs.readFileSync(path.join(frontendDir, 'list-device.html'), 'utf8');
+  assert.equal(/id="list-upload-grid"/.test(listHtml), true);
+  assert.equal(/id="list-image"/.test(listHtml), false);
+
+  const cartHtml = fs.readFileSync(path.join(frontendDir, 'cart.html'), 'utf8');
+  assert.equal(/id="cart-end-date"/.test(cartHtml), true);
+  assert.equal(/id="cart-start-date"/.test(cartHtml), false);
+
+  const scriptSrc = fs.readFileSync(path.join(frontendDir, 'script.js'), 'utf8');
+  const cardFnStart = scriptSrc.indexOf('function renderProductCardHtml');
+  const cardFnEnd = scriptSrc.indexOf('function wireProductCardGrid');
+  const cardSnippet = scriptSrc.slice(cardFnStart, cardFnEnd);
+  assert.ok(cardFnStart !== -1 && cardFnEnd > cardFnStart);
+  assert.equal(cardSnippet.includes('>View</a>'), false);
+  assert.equal(cardSnippet.includes('data-card-href='), true);
+});

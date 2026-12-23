@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>List a device — rentIT</title>
+    <title>List or sell a device — rentIT</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,7 +14,6 @@
   </head>
   <body>
     <div class="page-shell">
-      <!-- Header -->
       <header class="site-header">
         <div class="site-header__inner">
           <a href="./index.html" class="site-logo" aria-label="rentIT home">
@@ -48,8 +47,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -65,7 +64,6 @@
         </div>
       </header>
 
-      <!-- Marketplace Navigation -->
       <nav class="marketplace-nav" aria-label="Marketplace">
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
@@ -75,7 +73,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item marketplace-nav__item--active">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -88,7 +85,6 @@
         </div>
       </nav>
 
-      <!-- Main Listing Form -->
       <main class="page-main">
         <section class="page-body">
           <div class="page-body__inner">
@@ -96,7 +92,7 @@
               <p class="eyebrow">List or sell tech</p>
               <h1 class="page-intro__title">List a device</h1>
               <p class="page-intro__subtitle">
-                Publish your laptop, projector, camera, or console to rent out or sell on rentIT.
+                Upload at least 3 clear photos, enter device value and age for fair rental pricing, and publish to rentIT.
               </p>
             </div>
 
@@ -126,49 +122,79 @@
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label" for="list-daily">Daily rental rate (₹) *</label>
+                      <label class="form-label" for="list-original-price">Original purchase / market value (₹) *</label>
                       <input
-                        id="list-daily"
+                        id="list-original-price"
                         type="number"
-                        min="100"
-                        step="1"
+                        min="1000"
+                        step="100"
                         class="form-input"
-                        placeholder="2200"
+                        placeholder="85000"
                         required
                       />
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label" for="list-buy">Buyout price (₹, optional)</label>
+                      <label class="form-label" for="list-buy">Direct buyout price (₹, optional)</label>
                       <input
                         id="list-buy"
                         type="number"
                         min="0"
-                        step="1"
+                        step="100"
                         class="form-input"
                         placeholder="65000"
                       />
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label" for="list-condition">Condition</label>
+                      <label class="form-label" for="list-condition">Condition *</label>
                       <select id="list-condition" class="form-input">
                         <option value="Like new condition">Like new condition</option>
-                        <option value="Very good condition">Very good condition</option>
+                        <option value="Very good condition" selected>Very good condition</option>
                         <option value="Good condition">Good condition</option>
+                        <option value="Fair condition">Fair condition</option>
                       </select>
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label" for="list-location">City / pickup area</label>
+                      <label class="form-label" for="list-age">Device age (months) *</label>
+                      <input
+                        id="list-age"
+                        type="number"
+                        min="0"
+                        max="60"
+                        value="6"
+                        class="form-input"
+                        required
+                      />
+                    </div>
+
+                    <div class="form-field">
+                      <label class="form-label" for="list-daily">Proposed daily rate (₹) *</label>
+                      <input
+                        id="list-daily"
+                        type="number"
+                        min="25"
+                        step="5"
+                        class="form-input"
+                        placeholder="Auto-recommended"
+                        required
+                      />
+                    </div>
+
+                    <div class="form-field">
+                      <label class="form-label" for="list-location">City / pickup area *</label>
                       <input
                         id="list-location"
                         type="text"
                         class="form-input"
                         placeholder="Bengaluru, IN"
+                        required
                       />
                     </div>
                   </div>
+
+                  <div id="list-pricing-warning" class="status-banner status-banner--warning" hidden></div>
 
                   <div class="form-field">
                     <label class="form-label" for="list-short-spec">Key highlight</label>
@@ -176,30 +202,29 @@
                       id="list-short-spec"
                       type="text"
                       class="form-input"
-                      placeholder="14″ Liquid Retina · Charger included"
+                      placeholder="14″ Liquid Retina · 16 GB RAM · Charger included"
                     />
                   </div>
 
+                  <div id="list-category-specs" class="form-grid-2"></div>
+
                   <div class="form-field">
-                    <label class="form-label" for="list-image">Preview photo</label>
-                    <div style="display: flex; align-items: center; gap: 12px">
-                      <img
-                        id="list-img-preview"
-                        src="./assets/product-macbook-air.png"
-                        alt="Device preview"
-                        style="width: 68px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-nav)"
-                      />
-                      <select id="list-image" class="form-input">
-                        <option value="./assets/product-macbook-air.png">Laptop photo</option>
-                        <option value="./assets/product-epson-1080.png">Projector photo</option>
-                        <option value="./assets/product-sony-a7iv.png">Camera photo</option>
-                        <option value="./assets/product-ps5.png">Gaming console photo</option>
-                      </select>
+                    <label class="form-label">Product photos (minimum 3 clear photos required) *</label>
+                    <p class="body-muted-sm">
+                      Upload JPG, PNG, or WEBP images (max 5 MB each). Include front view, back view, and ports/accessories or condition details.
+                    </p>
+                    <div id="list-upload-grid" class="upload-grid"></div>
+                    <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+                      <label for="list-extra-photos" class="btn-outline-sm" style="cursor: pointer">
+                        + Add extra angle (optional)
+                      </label>
+                      <input id="list-extra-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+                      <span id="list-photo-count" class="body-muted-sm">0 / 3 required photos selected</span>
                     </div>
                   </div>
 
                   <div class="form-field">
-                    <label class="form-label" for="list-notes">What’s included & condition notes</label>
+                    <label class="form-label" for="list-notes">What’s included &amp; condition notes</label>
                     <textarea
                       id="list-notes"
                       class="form-textarea"
@@ -215,24 +240,54 @@
               </div>
 
               <aside class="surface-card surface-card--sidebar">
-                <span class="pill-badge">0% Listing Fee</span>
-                <h2 class="card-heading">Estimated earnings</h2>
+                <span class="pill-badge">Fair Pricing Assistant</span>
+                <h2 class="card-heading">Recommended rates</h2>
+                <p class="body-muted-sm">
+                  Calculated from device value, depreciation, age, and condition so 15-day and monthly rentals stay fair.
+                </p>
                 <div class="kv-list">
                   <div class="kv-row">
-                    <span>Daily rate</span>
-                    <strong id="est-daily">₹2,200 / day</strong>
+                    <span>Estimated market value</span>
+                    <strong id="rec-value">₹0</strong>
                   </div>
                   <div class="kv-row">
-                    <span>4-day weekend estimate</span>
-                    <strong id="est-weekly">₹8,800</strong>
+                    <span>Recommended daily rate</span>
+                    <strong id="rec-daily">₹0 / day</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Recommended 15-day total</span>
+                    <strong id="rec-15day">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Recommended 30-day monthly</span>
+                    <strong id="rec-monthly">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Refundable security deposit</span>
+                    <strong id="rec-deposit">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Max fair daily cap</span>
+                    <strong id="rec-max">₹0 / day</strong>
                   </div>
                 </div>
+                <button type="button" id="apply-rec-price-btn" class="btn-outline-sm">
+                  Apply recommended rate
+                </button>
                 <div class="section-divider"></div>
-                <p class="eyebrow">Safety guidelines</p>
-                <p class="body-muted">
-                  Only list tech you own with working serial numbers and included power accessories.
+                <div class="kv-list">
+                  <div class="kv-row">
+                    <span>Your 15-day rental payout</span>
+                    <strong id="est-15day">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Your 30-day rental payout</span>
+                    <strong id="est-30day">₹0</strong>
+                  </div>
+                </div>
+                <p class="body-muted-sm">
+                  Security deposit is collected separately and refunded to the renter after safe return.
                 </p>
-                <a href="./products.html" class="btn-outline-sm">Browse marketplace</a>
               </aside>
             </div>
           </div>

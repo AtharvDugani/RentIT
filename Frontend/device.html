@@ -14,7 +14,6 @@
   </head>
   <body>
     <div class="page-shell">
-      <!-- Header -->
       <header class="site-header">
         <div class="site-header__inner">
           <a href="./index.html" class="site-logo" aria-label="rentIT home">
@@ -48,8 +47,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -65,7 +64,6 @@
         </div>
       </header>
 
-      <!-- Marketplace Navigation -->
       <nav class="marketplace-nav" aria-label="Marketplace">
         <div class="marketplace-nav__inner">
           <a href="./index.html" class="marketplace-nav__item">Home</a>
@@ -75,7 +73,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -88,7 +85,6 @@
         </div>
       </nav>
 
-      <!-- Device Details -->
       <main class="page-main">
         <section class="page-body">
           <div class="page-body__inner">
@@ -96,54 +92,68 @@
               <a href="./products.html" id="device-breadcrumb" class="eyebrow">
                 ← PROJECTORS / DEVICE DETAILS
               </a>
-              <h1 id="device-title" class="page-intro__title">Epson Home Cinema 1080</h1>
-              <p id="device-subtitle" class="page-intro__subtitle">
-                Full HD projector · Listed by Maya Chen · Brooklyn, NY
-              </p>
+              <h1 id="device-title" class="page-intro__title">Device details</h1>
+              <p id="device-subtitle" class="page-intro__subtitle"></p>
             </div>
 
             <div class="split-grid">
-              <!-- Gallery Card -->
               <div class="surface-card">
                 <div class="gallery-hero">
                   <img
                     id="device-main-img"
                     src="./assets/product-epson-1080.png"
-                    alt="Epson Home Cinema 1080"
+                    alt="Device photo"
                     class="gallery-hero__img"
                   />
                 </div>
                 <div id="device-thumbs" class="gallery-thumbs"></div>
               </div>
 
-              <!-- Pricing & Specs Card -->
               <aside class="surface-card surface-card--sidebar">
-                <span id="device-condition" class="pill-badge">Very good condition</span>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span id="device-condition" class="pill-badge">Very good condition</span>
+                  <span id="device-age-badge" class="pill-badge">6 months old</span>
+                </div>
                 <h2 class="card-heading">Rent or buy</h2>
 
                 <div class="kv-list">
                   <div class="kv-row">
-                    <span>Daily rental</span>
-                    <strong id="device-daily">₹2,380 / day</strong>
+                    <span>Reference daily rate</span>
+                    <strong id="device-daily">₹0 / day</strong>
                   </div>
                   <div class="kv-row">
-                    <span>Purchase price</span>
-                    <strong id="device-buy">₹36,465</strong>
+                    <span>15-day / 30-day rate</span>
+                    <strong id="device-tier-summary">₹0 / ₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Direct purchase price</span>
+                    <strong id="device-buy">₹0</strong>
                   </div>
                 </div>
 
-                <div class="form-field">
-                  <label class="form-label" for="device-days-input">Rental days estimator</label>
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
-                    <input
-                      id="device-days-input"
-                      type="number"
-                      min="1"
-                      max="30"
-                      value="3"
-                      class="cart-mini-input"
-                    />
-                    <strong id="device-est-total">₹7,140 total</strong>
+                <div class="pricing-highlight-box">
+                  <div class="form-field">
+                    <span class="form-label">Rental start date (confirmed on delivery)</span>
+                    <div id="device-delivery-start" class="date-chip-readonly">
+                      Starts on delivery
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="device-end-date">Expected return end date (15 days – 6 months)</label>
+                    <input id="device-end-date" type="date" class="form-input" />
+                    <span id="device-duration-note" class="body-muted-sm"></span>
+                  </div>
+                  <div class="kv-row">
+                    <span>Rental charge (<span id="device-est-days">15</span> days)</span>
+                    <strong id="device-est-rental">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span>Refundable security deposit</span>
+                    <strong id="device-deposit">₹0</strong>
+                  </div>
+                  <div class="kv-row">
+                    <span><strong>Total payable (incl. deposit)</strong></span>
+                    <strong id="device-est-total">₹0</strong>
                   </div>
                 </div>
 
@@ -152,8 +162,8 @@
                 </button>
 
                 <div class="btn-row-equal">
-                  <button type="button" id="request-rental-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Request rental
+                  <button type="button" id="negotiate-btn" class="btn-outline-sm btn-outline-sm--full">
+                    Negotiate
                   </button>
                   <button type="button" id="buy-now-btn" class="btn-outline-sm btn-outline-sm--full">
                     Buy now
@@ -162,7 +172,7 @@
 
                 <div class="btn-row-equal">
                   <button type="button" id="make-offer-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Save / Offer
+                    Save to wishlist
                   </button>
                   <button type="button" id="compare-device-btn" class="btn-outline-sm btn-outline-sm--full">
                     + Compare
@@ -170,6 +180,7 @@
                 </div>
 
                 <div id="device-action-msg" class="status-banner status-banner--success" hidden></div>
+                <div id="device-action-err" class="status-banner status-banner--error" hidden></div>
 
                 <div class="section-divider"></div>
                 <p class="eyebrow">Specifications</p>
@@ -178,8 +189,11 @@
 
                 <div class="section-divider"></div>
                 <p class="eyebrow">Owner</p>
-                <p id="device-owner" class="owner-name">Maya Chen · 4.9 (24)</p>
-                <p id="device-location" class="body-muted">Brooklyn, NY</p>
+                <p id="device-owner" class="owner-name"></p>
+                <p id="device-location" class="body-muted"></p>
+                <button type="button" id="chat-owner-btn" class="btn-outline-sm" style="margin-top: 6px; width: 100%">
+                  Chat with owner
+                </button>
               </aside>
             </div>
 
@@ -196,6 +210,30 @@
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Owner Chat Modal -->
+    <div id="device-chat-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="device-chat-title">
+        <p class="eyebrow" id="device-chat-eyebrow">Direct message</p>
+        <h2 id="device-chat-title" class="modal-card__title">Chat with owner</h2>
+        <div id="device-chat-history" class="chat-messages"></div>
+        <form id="device-chat-form" class="auth-form" novalidate>
+          <div class="form-field">
+            <label class="form-label" for="device-chat-offer">Optional price offer (₹ / day)</label>
+            <input id="device-chat-offer" type="number" min="1" step="5" class="form-input" placeholder="Leave blank for listed rate" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="device-chat-input">Message *</label>
+            <textarea id="device-chat-input" class="form-textarea" placeholder="Ask about accessories, pickup time, or condition..." required></textarea>
+          </div>
+          <div id="device-chat-error" class="status-banner status-banner--error" hidden></div>
+          <div class="modal-card__actions">
+            <button type="submit" class="btn-neon-sm">Send message</button>
+            <button type="button" id="device-chat-close" class="btn-outline-sm">Close</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <script src="./script.js"></script>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Deals & Bundles — rentIT</title>
+    <title>Deals &amp; Bundles — rentIT</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -47,8 +47,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -73,7 +73,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -90,10 +89,10 @@
         <section class="page-body">
           <div class="page-body__inner">
             <div class="page-intro">
-              <p class="eyebrow">Curated kits & promo codes</p>
-              <h1 class="page-intro__title">Rental deals & bundles</h1>
+              <p class="eyebrow">Purpose-built setups &amp; promo codes</p>
+              <h1 class="page-intro__title">Compatible setup bundles</h1>
               <p class="page-intro__subtitle">
-                Save up to 20% when bundling gear together, or copy a promo code to apply at checkout.
+                Complete category-matched kits with compatible accessories — compare individual vs bundle pricing or rent the device alone.
               </p>
             </div>
 
@@ -118,11 +117,11 @@
               <div class="catalog-results__header" style="flex-wrap: wrap; gap: 12px">
                 <div>
                   <h2 class="card-heading">Bundle duration calculator</h2>
-                  <p class="body-muted-sm">Slide to preview total ₹ savings across your trip or project.</p>
+                  <p class="body-muted-sm">Preview fair ₹ bundle savings across 15 days to 6 months.</p>
                 </div>
                 <div style="display: flex; align-items: center; gap: 12px">
-                  <input id="bundle-days-slider" type="range" min="1" max="7" value="3" />
-                  <strong id="bundle-days-label">3 days</strong>
+                  <input id="bundle-days-slider" type="range" min="15" max="180" step="15" value="15" />
+                  <strong id="bundle-days-label">15 days</strong>
                 </div>
               </div>
             </div>
@@ -131,6 +130,19 @@
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Bundle Contents Modal -->
+    <div id="bundle-detail-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bundle-modal-title">
+        <p class="eyebrow" id="bundle-modal-use">Setup bundle</p>
+        <h2 id="bundle-modal-title" class="modal-card__title">Bundle contents</h2>
+        <div id="bundle-modal-body" class="bundle-items-list"></div>
+        <div class="modal-card__actions">
+          <button type="button" id="bundle-modal-add" class="btn-neon-sm">Add bundle to cart</button>
+          <button type="button" id="bundle-modal-close" class="btn-outline-sm">Close</button>
+        </div>
+      </div>
     </div>
 
     <script src="./script.js"></script>
