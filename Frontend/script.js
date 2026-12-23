@@ -3615,6 +3615,171 @@ function initCartPage() {
   }
 }
 
+// 9. Relevant Bundles & Deals Page
+function initOffersPage() {
+  const grid = document.getElementById('bundles-grid');
+  if (!grid) return;
+
+  let catalog = getProducts(false);
+  let activeBundles = [];
+  const slider = document.getElementById('bundle-days-slider');
+  const daysLabel = document.getElementById('bundle-days-label');
+  const modal = document.getElementById('bundle-detail-modal');
+  const modalUse = document.getElementById('bundle-modal-use');
+  const modalTitle = document.getElementById('bundle-modal-title');
+  const modalBody = document.getElementById('bundle-modal-body');
+  const modalAdd = document.getElementById('bundle-modal-add');
+  const modalClose = document.getElementById('bundle-modal-close');
+  let modalBundleRef = null;
+
+  function computeLocalBundles(days) {
+    return DEFAULT_BUNDLES.map((b) => {
+      const devices = b.deviceIds.map((id) => catalog.find((p) => p.id === id)).filter(Boolean);
+      const individualDevices = devices.reduce((sum, d) => sum + calculateRentalQuote(d, days).rentalCharge, 0);
+      const accessoriesTotal = b.accessories.reduce((sum, a) => sum + Math.round(a.dailyRate * days * 0.75), 0);
+      const individualTotal = individualDevices + accessoriesTotal;
+      const discountAmount = Math.round(individualTotal * (b.discountPercent / 100));
+      return {
+        ...b,
+        days,
+        devices,
+        individualTotal,
+        discountAmount,
+        bundleTotal: Math.max(0, individualTotal - discountAmount),
+        securityDeposit: devices.reduce((sum, d) => sum + d.securityDeposit, 0),
+      };
+    });
+  }
+
+  async function loadAndRenderBundles() {
+    const days = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Number(slider?.value) || DEFAULT_MIN_DAYS));
+    if (daysLabel) daysLabel.textContent = `${days} days`;
+
+    if (getApiBase()) {
+      try {
+        const res = await apiRequest(`/api/bundles?days=${days}`, { method: 'GET' });
+        if (Array.isArray(res) && res.length > 0) {
+          activeBundles = res;
+        } else {
+          activeBundles = computeLocalBundles(days);
+        }
+      } catch {
+        activeBundles = computeLocalBundles(days);
+      }
+    } else {
+      activeBundles = computeLocalBundles(days);
+    }
+
+    grid.innerHTML = activeBundles
+      .map((bundle) => {
+        const primary = bundle.devices[0];
+        return `
+          <article class="bundle-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span class="pill-badge">${escapeHtml(bundle.intendedUse)} · Save ${escapeHtml(bundle.discountPercent)}%</span>
+              <span class="body-muted-sm">Save ${escapeHtml(formatInr(bundle.discountAmount))}</span>
+            </div>
+            <h3 class="product-card__title">${escapeHtml(bundle.title)}</h3>
+            <p class="body-muted-sm">${escapeHtml(bundle.description)}</p>
+            <div class="bundle-items-list">
+              ${bundle.devices
+                .map(
+                  (d) => `<div class="kv-row"><span><strong>${escapeHtml(d.name)}</strong></span><span>${escapeHtml(formatInr(calculateRentalQuote(d, days).rentalCharge))}</span></div>`
+                )
+                .join('')}
+              ${(bundle.accessories || [])
+                .map(
+                  (a) => `<div class="kv-row"><span>+ ${escapeHtml(a.name)}</span><span>${escapeHtml(formatInr(Math.round(a.dailyRate * days * 0.75)))}</span></div>`
+                )
+                .join('')}
+            </div>
+            <div class="kv-row">
+              <span>${days}-day bundle rate</span>
+              <span><s style="color:#657b6f;margin-right:6px">${escapeHtml(formatInr(bundle.individualTotal))}</s><strong>${escapeHtml(formatInr(bundle.bundleTotal))}</strong></span>
+            </div>
+            <div class="btn-row-equal">
+              <button type="button" class="btn-outline-sm btn-outline-sm--full" data-bundle-view="${escapeHtml(bundle.id)}">
+                View contents
+              </button>
+              ${
+                primary
+                  ? `<a href="./device.html?id=${encodeURIComponent(primary.id)}" class="btn-outline-sm btn-outline-sm--full">Device only</a>`
+                  : ''
+              }
+            </div>
+            <button type="button" class="btn-neon-full" data-bundle-id="${escapeHtml(bundle.id)}">
+              Add bundle (${days} days) to cart
+            </button>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  function addBundleToCart(bundle) {
+    if (!bundle) return;
+    const days = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Number(slider?.value) || DEFAULT_MIN_DAYS));
+    (bundle.devices || []).forEach((d) => addToCart(d.id, 'rent', days, { bundleTitle: bundle.title }));
+    showSiteToast(`Added "${bundle.title}" (${days}d) to cart.`);
+  }
+
+  slider?.addEventListener('change', loadAndRenderBundles);
+  slider?.addEventListener('input', () => {
+    if (daysLabel) daysLabel.textContent = `${slider.value} days`;
+  });
+
+  grid.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('[data-bundle-view]');
+    if (viewBtn) {
+      const b = activeBundles.find((x) => x.id === viewBtn.dataset.bundleView);
+      if (!b || !modal) return;
+      modalBundleRef = b;
+      if (modalUse) modalUse.textContent = `${b.intendedUse} · ${b.categoryLabel}`;
+      if (modalTitle) modalTitle.textContent = b.title;
+      if (modalBody) {
+        modalBody.innerHTML =
+          `<p class="body-muted-sm">${escapeHtml(b.description)}</p>` +
+          b.devices.map((d) => `<div class="kv-row"><strong>${escapeHtml(d.name)}</strong><span>Deposit ${escapeHtml(formatInr(d.securityDeposit))}</span></div>`).join('') +
+          (b.accessories || []).map((a) => `<div class="kv-row"><span>${escapeHtml(a.name)}</span><span>Compatible accessory</span></div>`).join('') +
+          `<div class="section-divider"></div><div class="kv-row"><strong>Bundle total (${b.days}d)</strong><strong>${escapeHtml(formatInr(b.bundleTotal))}</strong></div>`;
+      }
+      modal.hidden = false;
+      return;
+    }
+
+    const addBtn = e.target.closest('[data-bundle-id]');
+    if (addBtn) {
+      const b = activeBundles.find((x) => x.id === addBtn.dataset.bundleId);
+      addBundleToCart(b);
+    }
+  });
+
+  modalClose?.addEventListener('click', () => {
+    if (modal) modal.hidden = true;
+  });
+  modalAdd?.addEventListener('click', () => {
+    addBundleToCart(modalBundleRef);
+    if (modal) modal.hidden = true;
+  });
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.hidden = true;
+  });
+
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.copyCode || '';
+      try {
+        await navigator.clipboard?.writeText(code);
+      } catch {
+        // Fallback toast
+      }
+      showSiteToast(`Promo code ${code} copied`);
+    });
+  });
+
+  loadAndRenderBundles();
+}
+
 // 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
 function initAccountPage() {
   const signedInWrap = document.getElementById('account-signed-in');
@@ -3756,22 +3921,18 @@ function initAccountPage() {
   renderTab();
 }
 
-// 8. Help & Support Page
+// 11. Help & Support Page
 function initHelpPage() {
   const faqSearch = document.getElementById('faq-search');
-  if (faqSearch) {
-    faqSearch.addEventListener('input', () => {
-      const q = faqSearch.value.trim().toLowerCase();
-      document.querySelectorAll('#faq-list .faq-item').forEach((item) => {
-        const text = item.textContent.toLowerCase();
-        item.hidden = Boolean(q && !text.includes(q));
-      });
+  faqSearch?.addEventListener('input', () => {
+    const q = faqSearch.value.trim().toLowerCase();
+    document.querySelectorAll('#faq-list .faq-item').forEach((item) => {
+      item.hidden = Boolean(q && !item.textContent.toLowerCase().includes(q));
     });
-  }
+  });
 
   const form = document.getElementById('support-form');
   if (!form) return;
-
   const errEl = document.getElementById('support-error');
   const statusEl = document.getElementById('support-status');
 
@@ -3816,130 +3977,26 @@ function initHelpPage() {
   });
 }
 
-// 11. Deals & Bundles Page
-function initOffersPage() {
-  const grid = document.getElementById('bundles-grid');
-  if (!grid) return;
+function initSiteFooter() {
+  const shell = document.querySelector('.page-shell');
+  if (!shell || shell.querySelector('.auth-stage') || document.getElementById('site-footer')) return;
 
-  let catalog = getProducts(false);
-  const slider = document.getElementById('bundle-days-slider');
-  const daysLabel = document.getElementById('bundle-days-label');
-
-  const BUNDLES = [
-    {
-      id: 'creator-kit',
-      badge: 'SAVE 15%',
-      title: 'Weekend Creator Kit',
-      desc: 'MacBook Air M3 + Sony a7 IV full-frame camera for shoots and on-site editing.',
-      ids: ['macbook-air-m3', 'sony-a7-iv'],
-      discount: 0.15,
-    },
-    {
-      id: 'movie-night',
-      badge: 'SAVE 20%',
-      title: 'Movie Night Cinema Setup',
-      desc: 'Epson Home Cinema 1080 projector paired with a portable Anker Nebula Capsule 3.',
-      ids: ['epson-home-cinema-1080', 'anker-nebula-capsule-3'],
-      discount: 0.2,
-    },
-    {
-      id: 'student-pack',
-      badge: 'SAVE 15%',
-      title: 'Study & Presentation Pack',
-      desc: 'ThinkPad X1 Carbon Gen 12 + BenQ TH575 projector for hackathons and demos.',
-      ids: ['thinkpad-x1-carbon-gen12', 'benq-th575'],
-      discount: 0.15,
-    },
-    {
-      id: 'game-night',
-      badge: 'SAVE 18%',
-      title: 'Co-Op Game Night Bundle',
-      desc: 'PlayStation 5 + Nintendo Switch OLED so everyone at the party gets a controller.',
-      ids: ['playstation-5', 'nintendo-switch-oled'],
-      discount: 0.18,
-    },
-  ];
-
-  function renderBundles() {
-    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
-    if (daysLabel) daysLabel.textContent = `${days} ${days === 1 ? 'day' : 'days'}`;
-
-    grid.innerHTML = BUNDLES.map((bundle) => {
-      const items = bundle.ids
-        .map((id) => catalog.find((p) => p.id === id))
-        .filter(Boolean);
-      const dailyTotal = items.reduce((s, p) => s + p.dailyRate, 0);
-      const rawTotal = dailyTotal * days;
-      const finalTotal = Math.round(rawTotal * (1 - bundle.discount));
-      const saved = rawTotal - finalTotal;
-
-      return `
-        <article class="bundle-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <span class="pill-badge">${escapeHtml(bundle.badge.replace('SAVE ', 'Save '))}</span>
-            <span class="body-muted-sm">Save ${escapeHtml(formatInr(saved))}</span>
-          </div>
-          <h3 class="product-card__title">${escapeHtml(bundle.title)}</h3>
-          <p class="body-muted">${escapeHtml(bundle.desc)}</p>
-          <div class="bundle-card__thumbs">
-            ${items
-              .map(
-                (p) =>
-                  `<img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="bundle-card__thumb" />`
-              )
-              .join('')}
-          </div>
-          <div class="kv-row">
-            <span>${days}-day bundle rate</span>
-            <span><s style="color:#657b6f;margin-right:6px">${escapeHtml(formatInr(rawTotal))}</s><strong>${escapeHtml(formatInr(finalTotal))}</strong></span>
-          </div>
-          <button type="button" class="btn-neon-full" data-bundle-id="${escapeHtml(bundle.id)}">
-            Add bundle (${days} days) to cart
-          </button>
-        </article>
-      `;
-    }).join('');
-  }
-
-  slider?.addEventListener('input', renderBundles);
-
-  grid.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-bundle-id]');
-    if (!btn) return;
-    const bundle = BUNDLES.find((b) => b.id === btn.dataset.bundleId);
-    if (!bundle) return;
-    const days = Math.max(1, Math.min(7, Number(slider?.value) || 3));
-    bundle.ids.forEach((id) => addToCart(id, 'rent', days));
-    showSiteToast(`Added "${bundle.title}" (${days}d) to cart.`);
-  });
-
-  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const code = btn.dataset.copyCode || '';
-      try {
-        await navigator.clipboard?.writeText(code);
-      } catch {
-        // Fallback toast even if clipboard API is unavailable
-      }
-      showSiteToast(`Promo code ${code} copied`);
-    });
-  });
-
-  renderBundles();
-  if (getApiBase()) {
-    syncProductsFromBackend().then((fresh) => {
-      catalog = fresh;
-      renderBundles();
-    });
-  }
+  const footer = document.createElement('footer');
+  footer.id = 'site-footer';
+  footer.className = 'site-footer';
+  renderFooterContent(footer);
+  shell.appendChild(footer);
 }
 
 window.RentitStore = Object.freeze({
   PRODUCTS_KEY,
   SITE_CONFIG_KEY,
   CATEGORY_LABELS,
+  CATEGORY_COMPARE_SCHEMA,
   DEFAULT_PRODUCTS,
   DEFAULT_SITE_CONFIG,
+  DEFAULT_MIN_DAYS,
+  DEFAULT_MAX_DAYS,
   getApiBase,
   apiRequest,
   getProducts,
@@ -3957,23 +4014,17 @@ window.RentitStore = Object.freeze({
   normalizeProduct,
   normalizeSiteConfig,
   normalizeCategory,
+  calculateRecommendedPricing,
+  calculateRentalQuote,
+  getCompareIds,
+  toggleCompareId,
 });
-
-function initSiteFooter() {
-  const shell = document.querySelector('.page-shell');
-  if (!shell || shell.querySelector('.auth-stage') || document.getElementById('site-footer')) return;
-
-  const footer = document.createElement('footer');
-  footer.id = 'site-footer';
-  footer.className = 'site-footer';
-  renderFooterContent(footer);
-  shell.appendChild(footer);
-}
 
 document.addEventListener('DOMContentLoaded', () => {
   applySiteConfig(getSiteConfig());
   if (getApiBase()) {
     syncSiteConfigFromBackend().then(applySiteConfig);
+    syncAuthSessionWithBackend();
   }
   initHeaderSession();
   initSiteFooter();
