@@ -2598,3 +2598,263 @@ function initListDevicePage() {
       .map(
         (entry, i) => `
         <div class="upload-slot upload-slot--filled">
+          <span class="form-label">Extra angle #${i + 4}</span>
+          <div class="upload-slot__media">
+            <img src="${escapeHtml(entry.previewUrl)}" alt="Extra angle ${i + 4}" class="upload-slot__img" />
+          </div>
+          <div class="upload-slot__actions">
+            <button type="button" class="btn-outline-sm" data-extra-remove="${i}">Remove</button>
+          </div>
+        </div>
+      `
+      )
+      .join('');
+
+    uploadGrid.innerHTML = slotHtml + extraHtml;
+  }
+
+  uploadGrid?.addEventListener('change', async (e) => {
+    const inp = e.target.closest('[data-slot-upload]');
+    if (!inp) return;
+    const idx = Number(inp.dataset.slotUpload);
+    const file = inp.files?.[0];
+    if (!file) return;
+    if (errEl) errEl.hidden = true;
+    try {
+      const previewUrl = await readFileAsImageDataUrl(file);
+      selectedPhotos[idx] = { file, previewUrl, name: file.name };
+      renderUploadSlots();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      }
+      inp.value = '';
+    }
+  });
+
+  uploadGrid?.addEventListener('click', (e) => {
+    const rmSlot = e.target.closest('[data-slot-remove]');
+    if (rmSlot) {
+      selectedPhotos[Number(rmSlot.dataset.slotRemove)] = null;
+      renderUploadSlots();
+      return;
+    }
+    const rmExtra = e.target.closest('[data-extra-remove]');
+    if (rmExtra) {
+      extraPhotos.splice(Number(rmExtra.dataset.extraRemove), 1);
+      renderUploadSlots();
+    }
+  });
+
+  extraInput?.addEventListener('change', async () => {
+    const files = Array.from(extraInput.files || []);
+    extraInput.value = '';
+    if (errEl) errEl.hidden = true;
+    for (const file of files) {
+      if (allUploadedPhotos().length >= 6) break;
+      try {
+        const previewUrl = await readFileAsImageDataUrl(file);
+        const emptySlotIdx = selectedPhotos.findIndex((x) => !x);
+        if (emptySlotIdx >= 0) {
+          selectedPhotos[emptySlotIdx] = { file, previewUrl, name: file.name };
+        } else {
+          extraPhotos.push({ file, previewUrl, name: file.name });
+        }
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message;
+          errEl.hidden = false;
+        }
+      }
+    }
+    renderUploadSlots();
+  });
+
+  function renderCategorySpecFields() {
+    if (!specsWrap) return;
+    const cat = normalizeCategory(catSelect?.value);
+    const fields = CATEGORY_COMPARE_SCHEMA[cat] || [];
+    specsWrap.innerHTML = fields
+      .map(
+        ([key, label]) => `
+        <div class="form-field">
+          <label class="form-label" for="spec-${escapeHtml(key)}">${escapeHtml(label)}</label>
+          <input id="spec-${escapeHtml(key)}" data-spec-key="${escapeHtml(key)}" type="text" class="form-input" placeholder="${escapeHtml(label)}" />
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  let lastRecommended = null;
+  function updatePricingRecommendation(autofillDaily = false) {
+    const marketValue = Number(origInput?.value || 45000);
+    const category = catSelect?.value || 'laptops';
+    const condition = condSelect?.value || 'Very good condition';
+    const ageMonths = Number(ageInput?.value || 6);
+    const proposed = dailyInput?.value !== '' ? Number(dailyInput?.value) : null;
+
+    const rec = calculateRecommendedPricing({
+      marketValue: marketValue > 0 ? marketValue : 45000,
+      category,
+      condition,
+      ageMonths,
+      proposedDailyRate: proposed,
+    });
+    lastRecommended = rec;
+
+    if (autofillDaily && dailyInput && !dailyInput.value) {
+      dailyInput.value = String(rec.recommendedDaily);
+    }
+
+    document.getElementById('rec-value').textContent = formatInr(rec.estimatedValue);
+    document.getElementById('rec-daily').textContent = `${formatInr(rec.recommendedDaily)} / day`;
+    document.getElementById('rec-15day').textContent = formatInr(rec.recommended15Day);
+    document.getElementById('rec-monthly').textContent = formatInr(rec.recommendedMonthly);
+    document.getElementById('rec-deposit').textContent = formatInr(rec.securityDeposit);
+    document.getElementById('rec-max').textContent = `${formatInr(rec.maxAllowedDaily)} / day`;
+
+    const activeDaily = Number(dailyInput?.value || rec.recommendedDaily);
+    const q15 = calculateRentalQuote({ dailyRate: activeDaily, buyPrice: marketValue, category, condition, ageMonths }, 15);
+    const q30 = calculateRentalQuote({ dailyRate: activeDaily, buyPrice: marketValue, category, condition, ageMonths }, 30);
+    document.getElementById('est-15day').textContent = formatInr(q15.rentalCharge);
+    document.getElementById('est-30day').textContent = formatInr(q30.rentalCharge);
+
+    if (warningEl) {
+      if (rec.warning) {
+        warningEl.textContent = rec.warning;
+        warningEl.className = `status-banner ${rec.isUnreasonable ? 'status-banner--error' : 'status-banner--warning'}`;
+        warningEl.hidden = false;
+      } else {
+        warningEl.hidden = true;
+      }
+    }
+  }
+
+  document.getElementById('apply-rec-price-btn')?.addEventListener('click', () => {
+    if (lastRecommended && dailyInput) {
+      dailyInput.value = String(lastRecommended.recommendedDaily);
+      updatePricingRecommendation(false);
+    }
+  });
+
+  catSelect?.addEventListener('change', () => {
+    renderCategorySpecFields();
+    updatePricingRecommendation(false);
+  });
+  [origInput, condSelect, ageInput, dailyInput].forEach((el) => {
+    el?.addEventListener('input', () => updatePricingRecommendation(false));
+  });
+
+  renderCategorySpecFields();
+  renderUploadSlots();
+  updatePricingRecommendation(false);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errEl) errEl.hidden = true;
+    if (successEl) successEl.hidden = true;
+
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+    };
+
+    const name = document.getElementById('list-name').value.trim();
+    const category = catSelect.value;
+    const originalPrice = Number(origInput.value || 0);
+    const buyPrice = Number(document.getElementById('list-buy').value || originalPrice);
+    const condition = condSelect.value;
+    const ageMonths = Number(ageInput.value || 0);
+    const dailyRate = Number(dailyInput.value);
+    const location = document.getElementById('list-location').value.trim() || 'India';
+    const shortSpec = document.getElementById('list-short-spec').value.trim();
+    const notes = document.getElementById('list-notes').value.trim();
+
+    if (!name) return showErr('Enter a device name.');
+    if (!Number.isFinite(originalPrice) || originalPrice < 1000) {
+      return showErr('Enter the original purchase or market value (at least ₹1,000) so fair pricing can be verified.');
+    }
+    if (!Number.isFinite(dailyRate) || dailyRate < 25) {
+      return showErr('Enter a proposed daily rental rate of at least ₹25.');
+    }
+
+    const pricingCheck = calculateRecommendedPricing({
+      marketValue: originalPrice,
+      category,
+      condition,
+      ageMonths,
+      proposedDailyRate: dailyRate,
+    });
+    if (pricingCheck.isUnreasonable) {
+      return showErr(pricingCheck.warning);
+    }
+
+    const photos = allUploadedPhotos();
+    if (photos.length < 3 || selectedPhotos.some((x) => !x)) {
+      return showErr('Upload all 3 required angles (Front view, Back view, and Sides/Ports/Accessories) before publishing.');
+    }
+
+    const specDetails = {};
+    const specs = [];
+    document.querySelectorAll('#list-category-specs [data-spec-key]').forEach((inp) => {
+      const val = inp.value.trim();
+      if (val) {
+        specDetails[inp.dataset.specKey] = val;
+        const label = inp.previousElementSibling?.textContent || inp.dataset.specKey;
+        specs.push([label, val]);
+      }
+    });
+
+    const session = getSession();
+    if (getApiBase() && !session) {
+      return showErr('Please sign in first to upload images and publish your listing.');
+    }
+
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      let galleryUrls = photos.map((p) => p.previewUrl);
+
+      if (getApiBase()) {
+        const fd = new FormData();
+        photos.forEach((p) => fd.append('images', p.file));
+        const upRes = await apiRequest('/api/uploads/device-images', {
+          method: 'POST',
+          body: fd,
+        });
+        if (!upRes || !Array.isArray(upRes.urls) || upRes.urls.length < 3) {
+          throw new Error('Failed to upload product photos to the server.');
+        }
+        galleryUrls = upRes.urls;
+      }
+
+      const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`;
+      const product = normalizeProduct({
+        id: slug,
+        name,
+        category,
+        dailyRate,
+        originalPrice,
+        buyPrice,
+        ageMonths,
+        securityDeposit: pricingCheck.securityDeposit,
+        condition,
+        shortSpec: shortSpec || CATEGORY_LABELS[normalizeCategory(category)],
+        owner: session ? session.name : 'Community Member',
+        rating: '5.0 (New)',
+        location,
+        image: galleryUrls[0],
+        gallery: galleryUrls,
+        specDetails,
+        specs: specs.length ? specs : [['Condition', condition], ['Age', `${ageMonths} months`]],
+        notes: notes || 'Includes charger and basic accessories.',
+        published: true,
+      });
+
+      if (!product) throw new Error('Please verify all product listing inputs.');
