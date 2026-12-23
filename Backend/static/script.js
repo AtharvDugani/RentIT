@@ -2338,3 +2338,263 @@ function initDevicePage() {
     try {
       const res = await apiRequest('/api/chat/threads', { method: 'GET' });
       const thread = (res?.threads || []).find((t) => t.device_slug === currentProduct.id);
+      if (!thread || !thread.messages.length) {
+        chatHistory.innerHTML = '<p class="body-muted-sm">No messages yet. Ask about specs, pickup, or offer a rate.</p>';
+        return;
+      }
+      chatHistory.innerHTML = thread.messages
+        .map(
+          (m) => `
+          <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
+            <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
+            <div>${escapeHtml(m.body)}</div>
+          </div>
+        `
+        )
+        .join('');
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    } catch {
+      chatHistory.innerHTML = '<p class="body-muted-sm">Unable to load earlier messages.</p>';
+    }
+  }
+
+  chatBtn?.addEventListener('click', () => openOwnerChat(false));
+  negotiateBtn?.addEventListener('click', () => openOwnerChat(true));
+  chatClose?.addEventListener('click', () => {
+    if (chatModal) chatModal.hidden = true;
+  });
+  chatModal?.addEventListener('click', (e) => {
+    if (e.target === chatModal) chatModal.hidden = true;
+  });
+  chatForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentProduct) return;
+    if (chatErr) chatErr.hidden = true;
+    const inp = document.getElementById('device-chat-input');
+    const offerInp = document.getElementById('device-chat-offer');
+    const body = inp?.value.trim() || '';
+    const offer = offerInp?.value.trim() || '';
+    if (!body) {
+      if (chatErr) {
+        chatErr.textContent = 'Enter a message to send.';
+        chatErr.hidden = false;
+      }
+      return;
+    }
+    if (!getApiBase()) {
+      showSiteToast(`Message prepared for ${currentProduct.owner} (connect Django backend to send).`);
+      if (chatModal) chatModal.hidden = true;
+      return;
+    }
+    try {
+      await apiRequest('/api/chat/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          device: currentProduct.id,
+          body,
+          ...(offer ? { proposed_daily_rate: Number(offer) } : {}),
+        }),
+      });
+      if (inp) inp.value = '';
+      if (offerInp) offerInp.value = '';
+      await loadDeviceChatHistory();
+      showSiteToast(`Message sent to ${currentProduct.owner}.`);
+    } catch (err) {
+      if (chatErr) {
+        chatErr.textContent = err.message || 'Could not send message.';
+        chatErr.hidden = false;
+      }
+    }
+  });
+
+  function renderDevice(freshCatalog) {
+    catalog = freshCatalog;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    const product = catalog.find((p) => p.id === id) || catalog[0];
+    currentProduct = product || null;
+
+    if (!product) {
+      document.title = 'No devices available — rentIT';
+      titleEl.textContent = 'No devices available';
+      return;
+    }
+
+    document.title = `${product.name} — rentIT`;
+    document.getElementById('device-breadcrumb').textContent = `← ${product.categoryLabel} / DEVICE DETAILS`;
+    titleEl.textContent = product.name;
+    document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
+    document.getElementById('device-condition').textContent = product.condition;
+    const ageBadge = document.getElementById('device-age-badge');
+    if (ageBadge) ageBadge.textContent = `${product.ageMonths} mo old`;
+    document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
+    const tierEl = document.getElementById('device-tier-summary');
+    if (tierEl) tierEl.textContent = `${formatInr(product.rate15Day)} (15d) · ${formatInr(product.monthlyRate)} (30d)`;
+    document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
+    document.getElementById('device-notes').textContent = product.notes;
+    document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
+    document.getElementById('device-location').textContent = product.location;
+
+    const mainImg = document.getElementById('device-main-img');
+    mainImg.src = sanitizeUrl(product.image);
+    mainImg.alt = product.name;
+    attachImgFallback(mainImg);
+    validateEndDateAndUpdateQuote();
+
+    if (compareBtn) {
+      const isCmp = getCompareIds().includes(product.id);
+      compareBtn.textContent = isCmp ? 'In Compare ✓' : '+ Compare';
+      compareBtn.classList.toggle('btn-outline-sm--active', isCmp);
+    }
+
+    const specsEl = document.getElementById('device-specs');
+    const detailPairs = Object.entries(product.specDetails || {}).map(([k, v]) => [
+      k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      v,
+    ]);
+    const displaySpecs = detailPairs.length ? detailPairs : product.specs || [];
+    specsEl.innerHTML = displaySpecs
+      .map(([label, val]) => `<div class="kv-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(val)}</strong></div>`)
+      .join('');
+
+    const thumbsEl = document.getElementById('device-thumbs');
+    const gallery = (product.gallery && product.gallery.length ? product.gallery : [product.image])
+      .map((src) => sanitizeUrl(src, ''))
+      .filter(Boolean);
+
+    if (gallery.length > 1) {
+      thumbsEl.hidden = false;
+      thumbsEl.innerHTML = gallery
+        .map(
+          (img, i) => `
+          <button type="button" class="gallery-thumb${i === 0 ? ' gallery-thumb--active' : ''}" data-src="${escapeHtml(img)}">
+            <img src="${escapeHtml(img)}" alt="${escapeHtml(product.name)} angle ${i + 1}" />
+          </button>
+        `
+        )
+        .join('');
+      thumbsEl.querySelectorAll('.gallery-thumb img').forEach((im) => attachImgFallback(im));
+      thumbsEl.querySelectorAll('.gallery-thumb').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mainImg.src = sanitizeUrl(btn.dataset.src);
+          thumbsEl.querySelectorAll('.gallery-thumb').forEach((b) => b.classList.remove('gallery-thumb--active'));
+          btn.classList.add('gallery-thumb--active');
+        });
+      });
+    } else {
+      thumbsEl.hidden = true;
+    }
+
+    const relSection = document.getElementById('related-devices-section');
+    const relGrid = document.getElementById('related-devices-grid');
+    if (relSection && relGrid) {
+      const related = catalog
+        .filter((p) => p.id !== product.id && p.category === product.category)
+        .slice(0, 3);
+      if (related.length > 0) {
+        relSection.hidden = false;
+        const cmpSet = new Set(getCompareIds());
+        relGrid.innerHTML = related.map((p) => renderProductCardHtml(p, { compareSet: cmpSet })).join('');
+        relGrid.querySelectorAll('.product-card__img').forEach((img) => attachImgFallback(img));
+      } else {
+        relSection.hidden = true;
+      }
+    }
+  }
+
+  wireProductCardGrid(document.getElementById('related-devices-grid'), () => catalog, () => renderDevice(catalog));
+
+  renderDevice(catalog);
+  if (getApiBase()) syncProductsFromBackend().then(renderDevice);
+}
+
+// 6. List / Sell a Device Page (Mandatory >=3 Angle Photos + Fair Pricing Assistant + Category Specs)
+function initListDevicePage() {
+  const form = document.getElementById('list-device-form');
+  if (!form) return;
+
+  const catSelect = document.getElementById('list-category');
+  const origInput = document.getElementById('list-original-price');
+  const condSelect = document.getElementById('list-condition');
+  const ageInput = document.getElementById('list-age');
+  const dailyInput = document.getElementById('list-daily');
+  const specsWrap = document.getElementById('list-category-specs');
+  const uploadGrid = document.getElementById('list-upload-grid');
+  const extraInput = document.getElementById('list-extra-photos');
+  const photoCountEl = document.getElementById('list-photo-count');
+  const warningEl = document.getElementById('list-pricing-warning');
+  const errEl = document.getElementById('list-device-error');
+  const successEl = document.getElementById('list-device-success');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  const REQUIRED_SLOTS = [
+    { key: 'front', title: '1. Front view *', hint: 'Clear full front photo in good light' },
+    { key: 'back', title: '2. Back / rear view *', hint: 'Rear panel, serial/vents & hinges' },
+    { key: 'detail', title: '3. Sides, ports & accessories *', hint: 'Ports, charger, box or wear close-up' },
+  ];
+
+  // Stores { url, file, name, slotKey }
+  let selectedPhotos = [null, null, null];
+  const extraPhotos = [];
+
+  function readFileAsImageDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        reject(new Error(`"${file?.name || 'File'}" must be JPG, PNG, or WEBP.`));
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        reject(new Error(`"${file.name}" exceeds the 5 MB file size limit.`));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error(`Could not read "${file.name}".`));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function allUploadedPhotos() {
+    return [...selectedPhotos.filter(Boolean), ...extraPhotos];
+  }
+
+  function renderUploadSlots() {
+    if (!uploadGrid) return;
+    const totalCount = allUploadedPhotos().length;
+    if (photoCountEl) {
+      photoCountEl.textContent = `${totalCount} / 3 required photos selected${totalCount >= 3 ? ' ✓' : ''}`;
+      photoCountEl.style.color = totalCount >= 3 ? '#1f472e' : '#475c50';
+    }
+
+    const slotHtml = REQUIRED_SLOTS.map((slot, idx) => {
+      const entry = selectedPhotos[idx];
+      return `
+        <div class="upload-slot${entry ? ' upload-slot--filled' : ''}">
+          <span class="form-label">${escapeHtml(slot.title)}</span>
+          <div class="upload-slot__media">
+            ${
+              entry
+                ? `<img src="${escapeHtml(entry.previewUrl)}" alt="${escapeHtml(slot.title)}" class="upload-slot__img" />`
+                : `<span class="upload-slot__placeholder">${escapeHtml(slot.hint)}</span>`
+            }
+          </div>
+          <div class="upload-slot__actions">
+            <label class="btn-outline-sm" style="cursor:pointer;flex:1;text-align:center">
+              ${entry ? 'Replace' : 'Upload'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" data-slot-upload="${idx}" hidden />
+            </label>
+            ${
+              entry
+                ? `<button type="button" class="btn-outline-sm" data-slot-remove="${idx}">Remove</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const extraHtml = extraPhotos
+      .map(
+        (entry, i) => `
+        <div class="upload-slot upload-slot--filled">
