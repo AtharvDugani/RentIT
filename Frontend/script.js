@@ -2133,51 +2133,102 @@ function initProductsPage() {
   }
 }
 
-// 4. Device Details Page
+// 5. Device Details Page (End-Date Calendar, Pricing Breakdown, Gallery, Actions)
 function initDevicePage() {
   const titleEl = document.getElementById('device-title');
   if (!titleEl) return;
 
   let currentProduct = null;
-
+  let catalog = getProducts(false);
   const msgEl = document.getElementById('device-action-msg');
-  function showMsg(text, includeSignInLink = false) {
-    if (!msgEl) return;
-    msgEl.textContent = text;
-    if (includeSignInLink && !getSession()) {
-      const space = document.createTextNode(' ');
-      const a = document.createElement('a');
-      a.href = './login.html';
-      a.style.textDecoration = 'underline';
-      a.textContent = 'Sign in to save to My account';
-      msgEl.append(space, a);
-    }
-    msgEl.hidden = false;
-  }
-
-  const daysInput = document.getElementById('device-days-input');
+  const errEl = document.getElementById('device-action-err');
+  const deliveryStartEl = document.getElementById('device-delivery-start');
+  const endDateInput = document.getElementById('device-end-date');
+  const durationNoteEl = document.getElementById('device-duration-note');
+  const estDaysEl = document.getElementById('device-est-days');
+  const estRentalEl = document.getElementById('device-est-rental');
+  const depositEl = document.getElementById('device-deposit');
   const estTotalEl = document.getElementById('device-est-total');
   const compareBtn = document.getElementById('compare-device-btn');
 
-  function updateDeviceEstimate() {
-    if (!currentProduct || !daysInput || !estTotalEl) return;
-    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput.value) || 1)));
-    estTotalEl.textContent = `${formatInr(currentProduct.dailyRate * days)} total`;
+  const estDeliveryIso = getEstimatedDeliveryDateStr();
+  if (deliveryStartEl) {
+    deliveryStartEl.textContent = `Starts on confirmed delivery (est. ${estDeliveryIso})`;
+  }
+  if (endDateInput) {
+    endDateInput.min = addDaysToIso(estDeliveryIso, DEFAULT_MIN_DAYS);
+    endDateInput.max = addDaysToIso(estDeliveryIso, DEFAULT_MAX_DAYS);
+    if (!endDateInput.value) endDateInput.value = endDateInput.min;
   }
 
-  daysInput?.addEventListener('input', updateDeviceEstimate);
+  function showMsg(text, isError = false, includeSignInLink = false) {
+    if (msgEl) msgEl.hidden = true;
+    if (errEl) errEl.hidden = true;
+    const target = isError ? errEl : msgEl;
+    if (!target) return;
+    target.textContent = text;
+    if (includeSignInLink && !getSession()) {
+      const a = document.createElement('a');
+      a.href = './login.html';
+      a.style.textDecoration = 'underline';
+      a.textContent = ' Sign in to continue';
+      target.appendChild(a);
+    }
+    target.hidden = false;
+  }
+
+  function getSelectedRentalDays() {
+    if (!endDateInput?.value) return DEFAULT_MIN_DAYS;
+    const diff = diffDaysBetweenIso(estDeliveryIso, endDateInput.value);
+    return Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, diff));
+  }
+
+  function validateEndDateAndUpdateQuote() {
+    if (!currentProduct || !endDateInput) return { valid: true, days: DEFAULT_MIN_DAYS };
+    const rawDiff = diffDaysBetweenIso(estDeliveryIso, endDateInput.value);
+    let valid = true;
+    let warn = '';
+    if (rawDiff < DEFAULT_MIN_DAYS) {
+      valid = false;
+      warn = `Minimum rental duration is ${DEFAULT_MIN_DAYS} days from delivery (${endDateInput.min}).`;
+    } else if (rawDiff > DEFAULT_MAX_DAYS) {
+      valid = false;
+      warn = `Maximum rental duration is 6 months (${DEFAULT_MAX_DAYS} days) from delivery (${endDateInput.max}).`;
+    }
+
+    const days = valid ? rawDiff : DEFAULT_MIN_DAYS;
+    const quote = calculateRentalQuote(currentProduct, days, 'delivery');
+    if (estDaysEl) estDaysEl.textContent = String(quote.days);
+    if (estRentalEl) estRentalEl.textContent = formatInr(quote.rentalCharge);
+    if (depositEl) depositEl.textContent = formatInr(quote.securityDeposit);
+    if (estTotalEl) estTotalEl.textContent = formatInr(quote.totalPayable);
+    if (durationNoteEl) {
+      durationNoteEl.textContent = valid
+        ? `Expected return: ${endDateInput.value} (${quote.days} days)`
+        : warn;
+      durationNoteEl.style.color = valid ? '#475c50' : '#8f2323';
+    }
+    return { valid, days, quote, warn };
+  }
+
+  endDateInput?.addEventListener('change', validateEndDateAndUpdateQuote);
 
   document.getElementById('add-to-cart-btn')?.addEventListener('click', () => {
     if (!currentProduct) return;
-    const days = Math.max(1, Math.min(30, Math.round(Number(daysInput?.value) || 3)));
-    addToCart(currentProduct.id, 'rent', days);
-    showMsg(`Added ${currentProduct.name} (${days} days) to your rental cart.`);
+    const res = validateEndDateAndUpdateQuote();
+    if (!res.valid) return showMsg(res.warn, true);
+    addToCart(currentProduct.id, 'rent', res.days, { endDate: endDateInput?.value });
+    showMsg(`Added ${currentProduct.name} (${res.days} days, returns ${endDateInput?.value}) to cart.`);
     showSiteToast(`Added "${currentProduct.name}" to cart.`);
   });
 
   compareBtn?.addEventListener('click', () => {
     if (!currentProduct) return;
-    const res = toggleCompareId(currentProduct.id);
+    const res = toggleCompareId(currentProduct.id, catalog);
+    if (res.categoryConflict) {
+      showMsg(res.error, true);
+      return;
+    }
     compareBtn.textContent = res.added ? 'In Compare ✓' : '+ Compare';
     compareBtn.classList.toggle('btn-outline-sm--active', res.added);
     showMsg(
@@ -2187,47 +2238,177 @@ function initDevicePage() {
     );
   });
 
-  document.getElementById('request-rental-btn')?.addEventListener('click', () => {
-    if (!currentProduct) return;
-    recordAccountActivity('rentals', {
-      id: currentProduct.id,
-      name: currentProduct.name,
-      price: `${formatInr(currentProduct.dailyRate)} / day`,
-      status: 'Requested',
-    });
-    showMsg(
-      `Rental request prepared for ${currentProduct.name} (${formatInr(currentProduct.dailyRate)} / day).`,
-      true
-    );
-  });
-  document.getElementById('buy-now-btn')?.addEventListener('click', () => {
-    if (!currentProduct) return;
+  let bookingInFlight = false;
+
+  document.getElementById('buy-now-btn')?.addEventListener('click', async () => {
+    if (!currentProduct || bookingInFlight) return;
+    if (getApiBase()) {
+      if (!getSession()) return showMsg('Please sign in to purchase this device.', true, true);
+      bookingInFlight = true;
+      try {
+        const order = await apiRequest('/api/orders/', {
+          method: 'POST',
+          body: JSON.stringify({ device: currentProduct.id, order_type: 'SALE', handoff: 'delivery' }),
+        });
+        showMsg(`Purchase order #${order.order_id} placed for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
+        return;
+      } catch (err) {
+        return showMsg(err.message || 'Could not place purchase order.', true, err.status === 401);
+      } finally {
+        bookingInFlight = false;
+      }
+    }
+    if (!getSession()) return showMsg('Please sign in to purchase this device.', true, true);
     recordAccountActivity('orders', {
       id: currentProduct.id,
       name: currentProduct.name,
       price: formatInr(currentProduct.buyPrice),
-      status: 'Order placed',
+      status: 'Confirmed',
+      status_code: 'CONFIRMED',
     });
-    showMsg(
-      `Purchase selected for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`,
-      true
-    );
+    showMsg(`Purchase order placed for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`, false, true);
   });
-  document.getElementById('make-offer-btn')?.addEventListener('click', () => {
+
+  document.getElementById('make-offer-btn')?.addEventListener('click', async () => {
     if (!currentProduct) return;
-    recordAccountActivity('wishlist', {
-      id: currentProduct.id,
-      name: currentProduct.name,
-      price: `${formatInr(currentProduct.dailyRate)} / day`,
-      status: 'Saved',
-    });
+    const saved = await toggleWishlistItem(currentProduct);
     showMsg(
-      `Saved ${currentProduct.name} and prepared offer prompt for ${currentProduct.owner}.`,
+      saved
+        ? `Saved ${currentProduct.name} to your wishlist.`
+        : `Removed ${currentProduct.name} from your wishlist.`,
+      false,
       true
     );
   });
 
-  function renderDevice(catalog) {
+  // Owner Chat & Negotiate Modal wiring
+  const chatBtn = document.getElementById('chat-owner-btn');
+  const negotiateBtn = document.getElementById('negotiate-btn');
+  const chatModal = document.getElementById('device-chat-modal');
+  const chatClose = document.getElementById('device-chat-close');
+  const chatForm = document.getElementById('device-chat-form');
+  const chatHistory = document.getElementById('device-chat-history');
+  const chatTitle = document.getElementById('device-chat-title');
+  const chatEyebrow = document.getElementById('device-chat-eyebrow');
+  const chatOfferInp = document.getElementById('device-chat-offer');
+  const chatMsgInp = document.getElementById('device-chat-input');
+  const chatErr = document.getElementById('device-chat-error');
+
+  function openOwnerChat(negotiateMode = false) {
+    if (!currentProduct) return;
+    if (!getSession()) {
+      showMsg(
+        negotiateMode
+          ? 'Please sign in to negotiate the rental price with the owner.'
+          : 'Please sign in to chat with the owner.',
+        true,
+        true
+      );
+      return;
+    }
+    if (chatEyebrow) {
+      chatEyebrow.textContent = negotiateMode
+        ? `Price negotiation · Listed at ${formatInr(currentProduct.dailyRate)}/day`
+        : 'Direct message';
+    }
+    if (chatTitle) {
+      chatTitle.textContent = negotiateMode
+        ? `Negotiate with ${currentProduct.owner}`
+        : `Chat with ${currentProduct.owner}`;
+    }
+    if (chatOfferInp) {
+      chatOfferInp.placeholder = `Listed rate: ₹${currentProduct.dailyRate} / day`;
+      if (negotiateMode && !chatOfferInp.value) {
+        chatOfferInp.value = String(Math.max(25, Math.round(currentProduct.dailyRate * 0.85)));
+      }
+    }
+    if (chatErr) chatErr.hidden = true;
+    if (chatModal) chatModal.hidden = false;
+    loadDeviceChatHistory();
+    if (negotiateMode) chatOfferInp?.focus();
+    else chatMsgInp?.focus();
+  }
+
+  async function loadDeviceChatHistory() {
+    if (!chatHistory || !currentProduct) return;
+    if (!getSession() || !getApiBase()) {
+      chatHistory.innerHTML = '<p class="body-muted-sm">Send a message below to start chatting with the owner.</p>';
+      return;
+    }
+    try {
+      const res = await apiRequest('/api/chat/threads', { method: 'GET' });
+      const thread = (res?.threads || []).find((t) => t.device_slug === currentProduct.id);
+      if (!thread || !thread.messages.length) {
+        chatHistory.innerHTML = '<p class="body-muted-sm">No messages yet. Ask about specs, pickup, or offer a rate.</p>';
+        return;
+      }
+      chatHistory.innerHTML = thread.messages
+        .map(
+          (m) => `
+          <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
+            <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
+            <div>${escapeHtml(m.body)}</div>
+          </div>
+        `
+        )
+        .join('');
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    } catch {
+      chatHistory.innerHTML = '<p class="body-muted-sm">Unable to load earlier messages.</p>';
+    }
+  }
+
+  chatBtn?.addEventListener('click', () => openOwnerChat(false));
+  negotiateBtn?.addEventListener('click', () => openOwnerChat(true));
+  chatClose?.addEventListener('click', () => {
+    if (chatModal) chatModal.hidden = true;
+  });
+  chatModal?.addEventListener('click', (e) => {
+    if (e.target === chatModal) chatModal.hidden = true;
+  });
+  chatForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentProduct) return;
+    if (chatErr) chatErr.hidden = true;
+    const inp = document.getElementById('device-chat-input');
+    const offerInp = document.getElementById('device-chat-offer');
+    const body = inp?.value.trim() || '';
+    const offer = offerInp?.value.trim() || '';
+    if (!body) {
+      if (chatErr) {
+        chatErr.textContent = 'Enter a message to send.';
+        chatErr.hidden = false;
+      }
+      return;
+    }
+    if (!getApiBase()) {
+      showSiteToast(`Message prepared for ${currentProduct.owner} (connect Django backend to send).`);
+      if (chatModal) chatModal.hidden = true;
+      return;
+    }
+    try {
+      await apiRequest('/api/chat/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          device: currentProduct.id,
+          body,
+          ...(offer ? { proposed_daily_rate: Number(offer) } : {}),
+        }),
+      });
+      if (inp) inp.value = '';
+      if (offerInp) offerInp.value = '';
+      await loadDeviceChatHistory();
+      showSiteToast(`Message sent to ${currentProduct.owner}.`);
+    } catch (err) {
+      if (chatErr) {
+        chatErr.textContent = err.message || 'Could not send message.';
+        chatErr.hidden = false;
+      }
+    }
+  });
+
+  function renderDevice(freshCatalog) {
+    catalog = freshCatalog;
     const params = new URLSearchParams(window.location.search);
     const id = params.get('id');
     const product = catalog.find((p) => p.id === id) || catalog[0];
@@ -2236,7 +2417,6 @@ function initDevicePage() {
     if (!product) {
       document.title = 'No devices available — rentIT';
       titleEl.textContent = 'No devices available';
-      document.getElementById('device-subtitle').textContent = 'Check back soon or browse the catalog.';
       return;
     }
 
@@ -2245,7 +2425,11 @@ function initDevicePage() {
     titleEl.textContent = product.name;
     document.getElementById('device-subtitle').textContent = `${product.shortSpec} · Listed by ${product.owner} · ${product.location}`;
     document.getElementById('device-condition').textContent = product.condition;
+    const ageBadge = document.getElementById('device-age-badge');
+    if (ageBadge) ageBadge.textContent = `${product.ageMonths} mo old`;
     document.getElementById('device-daily').textContent = `${formatInr(product.dailyRate)} / day`;
+    const tierEl = document.getElementById('device-tier-summary');
+    if (tierEl) tierEl.textContent = `${formatInr(product.rate15Day)} (15d) · ${formatInr(product.monthlyRate)} (30d)`;
     document.getElementById('device-buy').textContent = formatInr(product.buyPrice);
     document.getElementById('device-notes').textContent = product.notes;
     document.getElementById('device-owner').textContent = `${product.owner} · ${product.rating}`;
@@ -2254,7 +2438,9 @@ function initDevicePage() {
     const mainImg = document.getElementById('device-main-img');
     mainImg.src = sanitizeUrl(product.image);
     mainImg.alt = product.name;
-    updateDeviceEstimate();
+    attachImgFallback(mainImg);
+    validateEndDateAndUpdateQuote();
+
     if (compareBtn) {
       const isCmp = getCompareIds().includes(product.id);
       compareBtn.textContent = isCmp ? 'In Compare ✓' : '+ Compare';
@@ -2262,11 +2448,13 @@ function initDevicePage() {
     }
 
     const specsEl = document.getElementById('device-specs');
-    specsEl.innerHTML = (product.specs || [])
-      .map(
-        ([label, val]) =>
-          `<div class="kv-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(val)}</strong></div>`
-      )
+    const detailPairs = Object.entries(product.specDetails || {}).map(([k, v]) => [
+      k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      v,
+    ]);
+    const displaySpecs = detailPairs.length ? detailPairs : product.specs || [];
+    specsEl.innerHTML = displaySpecs
+      .map(([label, val]) => `<div class="kv-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(val)}</strong></div>`)
       .join('');
 
     const thumbsEl = document.getElementById('device-thumbs');
@@ -2280,11 +2468,12 @@ function initDevicePage() {
         .map(
           (img, i) => `
           <button type="button" class="gallery-thumb${i === 0 ? ' gallery-thumb--active' : ''}" data-src="${escapeHtml(img)}">
-            <img src="${escapeHtml(img)}" alt="${escapeHtml(product.name)} view ${i + 1}" />
+            <img src="${escapeHtml(img)}" alt="${escapeHtml(product.name)} angle ${i + 1}" />
           </button>
         `
         )
         .join('');
+      thumbsEl.querySelectorAll('.gallery-thumb img').forEach((im) => attachImgFallback(im));
       thumbsEl.querySelectorAll('.gallery-thumb').forEach((btn) => {
         btn.addEventListener('click', () => {
           mainImg.src = sanitizeUrl(btn.dataset.src);
@@ -2300,47 +2489,23 @@ function initDevicePage() {
     const relGrid = document.getElementById('related-devices-grid');
     if (relSection && relGrid) {
       const related = catalog
-        .filter((p) => p.id !== product.id)
-        .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category))
+        .filter((p) => p.id !== product.id && p.category === product.category)
         .slice(0, 3);
       if (related.length > 0) {
         relSection.hidden = false;
-        relGrid.innerHTML = related
-          .map(
-            (p) => `
-            <article class="product-card">
-              <div class="product-card__media">
-                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
-              </div>
-              <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
-              <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
-              <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
-              <div class="product-card__actions">
-                <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
-                <button type="button" class="btn-neon-sm" data-rel-cart="${escapeHtml(p.id)}">+ Cart</button>
-              </div>
-            </article>
-          `
-          )
-          .join('');
+        const cmpSet = new Set(getCompareIds());
+        relGrid.innerHTML = related.map((p) => renderProductCardHtml(p, { compareSet: cmpSet })).join('');
+        relGrid.querySelectorAll('.product-card__img').forEach((img) => attachImgFallback(img));
+      } else {
+        relSection.hidden = true;
       }
     }
   }
 
-  document.getElementById('related-devices-grid')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-rel-cart]');
-    if (!btn) return;
-    const prod = getProducts(false).find((p) => p.id === btn.dataset.relCart);
-    if (prod) {
-      addToCart(prod.id, 'rent', 3);
-      showSiteToast(`Added "${prod.name}" (3 days) to cart.`);
-    }
-  });
+  wireProductCardGrid(document.getElementById('related-devices-grid'), () => catalog, () => renderDevice(catalog));
 
-  renderDevice(getProducts(false));
-  if (getApiBase()) {
-    syncProductsFromBackend().then(renderDevice);
-  }
+  renderDevice(catalog);
+  if (getApiBase()) syncProductsFromBackend().then(renderDevice);
 }
 
 // 6. List / Sell a Device Page
