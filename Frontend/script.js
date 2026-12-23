@@ -1711,7 +1711,7 @@ function initHomePage() {
   }
 }
 
-// 2. Sign In Page
+// 2. Login Page
 function initLoginPage() {
   const loginForm = document.getElementById('login-form');
   if (!loginForm) return;
@@ -1749,41 +1749,34 @@ function initLoginPage() {
     if (forgotForm) forgotForm.hidden = mode !== 'forgot';
     if (signupForm) signupForm.hidden = mode !== 'signup';
     if (signupOpenBtn) signupOpenBtn.hidden = mode === 'signup';
-    if (cardTitle) {
-      cardTitle.textContent = mode === 'signup' ? 'Create Account' : defaultTitleText;
-    }
+    if (cardTitle) cardTitle.textContent = mode === 'signup' ? 'Create Account' : defaultTitleText;
     if (cardSubtitle) {
       cardSubtitle.textContent =
         mode === 'signup' ? 'Sign up to rent or list tech on rentIT.' : defaultSubtitleText;
     }
   }
 
-  if (params.get('mode') === 'signup' && signupForm) {
-    showAuthMode('signup');
-  }
+  if (params.get('mode') === 'signup' && signupForm) showAuthMode('signup');
 
   function resolvePostLoginUrl(role) {
-    if (nextParam === 'admin' && isAdminRole(role)) {
-      return './admin.html';
-    }
+    if (nextParam === 'admin' && isAdminRole(role)) return './admin.html';
+    if (nextParam === 'account') return './account.html';
+    if (nextParam === 'cart') return './cart.html';
     return './index.html';
   }
 
-  if (togglePasswordBtn && passwordInput) {
-    togglePasswordBtn.addEventListener('click', () => {
-      const isHidden = passwordInput.type === 'password';
-      passwordInput.type = isHidden ? 'text' : 'password';
-      togglePasswordBtn.textContent = isHidden ? 'Hide' : 'Show';
-    });
-  }
+  togglePasswordBtn?.addEventListener('click', () => {
+    if (!passwordInput) return;
+    const isHidden = passwordInput.type === 'password';
+    passwordInput.type = isHidden ? 'text' : 'password';
+    togglePasswordBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
-
     const email = emailInput ? emailInput.value.trim() : '';
     const password = passwordInput ? passwordInput.value.trim() : '';
-
     if (!email || !password) {
       if (loginError) {
         loginError.textContent = 'Enter your email address and password to continue.';
@@ -1791,7 +1784,6 @@ function initLoginPage() {
       }
       return;
     }
-
     if (loginError) loginError.hidden = true;
 
     if (getApiBase()) {
@@ -1803,10 +1795,9 @@ function initLoginPage() {
           body: JSON.stringify({ email, password }),
         });
         const user = res?.user || res;
-        if (!user || !user.email) {
-          throw new Error('Invalid authentication response from server.');
-        }
-        saveSession(user.name || 'User', user.email, user.role || 'user');
+        if (!user || !user.email) throw new Error('Invalid authentication response from server.');
+        saveSession(user.name || 'User', user.email, user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
         window.location.href = resolvePostLoginUrl(user.role);
       } catch (err) {
         if (loginError) {
@@ -1823,43 +1814,32 @@ function initLoginPage() {
     const rawName = email.split('@')[0].replace(/[._-]/g, ' ');
     const displayName = rawName.replace(/\b\w/g, (c) => c.toUpperCase()) || 'User';
     saveSession(displayName, email, 'user');
+    updateAuthNavigation();
     window.location.href = resolvePostLoginUrl('user');
   });
 
-  if (forgotOpenBtn && forgotForm) {
-    forgotOpenBtn.addEventListener('click', () => {
-      showAuthMode('forgot');
-      if (resetEmailInput && emailInput) resetEmailInput.value = emailInput.value;
-    });
-  }
-
-  if (backToLoginBtn && forgotForm) {
-    backToLoginBtn.addEventListener('click', () => {
-      showAuthMode('login');
-      if (resetStatus) resetStatus.hidden = true;
-    });
-  }
-
-  if (signupOpenBtn && signupForm) {
-    signupOpenBtn.addEventListener('click', () => {
-      showAuthMode('signup');
-      if (signupError) signupError.hidden = true;
-    });
-  }
-
-  if (backToSignInBtn && signupForm) {
-    backToSignInBtn.addEventListener('click', () => {
-      showAuthMode('login');
-      if (signupError) signupError.hidden = true;
-    });
-  }
+  forgotOpenBtn?.addEventListener('click', () => {
+    showAuthMode('forgot');
+    if (resetEmailInput && emailInput) resetEmailInput.value = emailInput.value;
+  });
+  backToLoginBtn?.addEventListener('click', () => {
+    showAuthMode('login');
+    if (resetStatus) resetStatus.hidden = true;
+  });
+  signupOpenBtn?.addEventListener('click', () => {
+    showAuthMode('signup');
+    if (signupError) signupError.hidden = true;
+  });
+  backToSignInBtn?.addEventListener('click', () => {
+    showAuthMode('login');
+    if (signupError) signupError.hidden = true;
+  });
 
   if (signupForm) {
     const signupSubmitBtn = signupForm.querySelector('button[type="submit"]');
     signupForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (isSubmitting) return;
-
       const firstName = document.getElementById('signup-first-name')?.value.trim() || '';
       const lastName = document.getElementById('signup-last-name')?.value.trim() || '';
       const name = `${firstName} ${lastName}`.trim();
@@ -1875,7 +1855,6 @@ function initLoginPage() {
         }
         return;
       }
-
       if (signupError) signupError.hidden = true;
 
       if (getApiBase()) {
@@ -1884,18 +1863,11 @@ function initLoginPage() {
         try {
           const res = await apiRequest('/api/register/', {
             method: 'POST',
-            body: JSON.stringify({
-              first_name: firstName,
-              last_name: lastName,
-              name,
-              email,
-              phone,
-              address,
-              password,
-            }),
+            body: JSON.stringify({ first_name: firstName, last_name: lastName, name, email, phone, address, password }),
           });
           const user = res?.user || { name: res?.name || name, email: res?.email || email, role: 'user' };
-          saveSession(user.name, user.email, user.role || 'user');
+          saveSession(user.name, user.email, user.role || 'user', user.wallet_balance);
+          updateAuthNavigation();
           window.location.href = resolvePostLoginUrl(user.role);
         } catch (err) {
           if (signupError) {
@@ -1910,17 +1882,28 @@ function initLoginPage() {
       }
 
       saveSession(name, email, 'user');
+      updateAuthNavigation();
       window.location.href = './index.html';
     });
   }
 
-  if (sendResetBtn && resetStatus) {
-    sendResetBtn.addEventListener('click', () => {
-      const targetEmail = resetEmailInput ? resetEmailInput.value.trim() : '';
+  sendResetBtn?.addEventListener('click', async () => {
+    const targetEmail = resetEmailInput ? resetEmailInput.value.trim() : '';
+    if (getApiBase() && targetEmail) {
+      try {
+        await apiRequest('/api/forgot-password/', {
+          method: 'POST',
+          body: JSON.stringify({ email: targetEmail }),
+        });
+      } catch {
+        // Show standard message safely
+      }
+    }
+    if (resetStatus) {
       resetStatus.textContent = `Password reset instructions sent to ${targetEmail || 'your email'}.`;
       resetStatus.hidden = false;
-    });
-  }
+    }
+  });
 
   if (googleOpenBtn && googleModal) {
     googleOpenBtn.addEventListener('click', () => {
@@ -1929,26 +1912,101 @@ function initLoginPage() {
     googleModal.addEventListener('click', (e) => {
       if (e.target === googleModal) googleModal.hidden = true;
     });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !googleModal.hidden) googleModal.hidden = true;
-    });
   }
-
-  if (googleCancelBtn && googleModal) {
-    googleCancelBtn.addEventListener('click', () => {
-      googleModal.hidden = true;
-    });
-  }
-
-  if (googleDemoBtn) {
-    googleDemoBtn.addEventListener('click', () => {
-      saveSession('Demo User', 'demo.user@rentit.in', 'user');
-      window.location.href = './index.html';
-    });
-  }
+  googleCancelBtn?.addEventListener('click', () => {
+    if (googleModal) googleModal.hidden = true;
+  });
+  googleDemoBtn?.addEventListener('click', async () => {
+    if (getApiBase()) {
+      try {
+        const res = await apiRequest('/api/demo-login/', { method: 'POST', body: '{}' });
+        const user = res?.user || {};
+        saveSession(user.name || 'Demo User', user.email || 'demo.user@rentit.in', user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
+        window.location.href = './index.html';
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
+    saveSession('Demo User', 'demo.user@rentit.in', 'user');
+    updateAuthNavigation();
+    window.location.href = './index.html';
+  });
 }
 
-// 3. View All Products Page
+// 3. Register Page
+function initRegisterPage() {
+  const form = document.getElementById('register-form');
+  if (!form) return;
+
+  const nameInput = document.getElementById('reg-name');
+  const emailInput = document.getElementById('reg-email');
+  const phoneInput = document.getElementById('reg-phone');
+  const pwInput = document.getElementById('reg-password');
+  const confirmInput = document.getElementById('reg-confirm');
+  const toggleBtn = document.getElementById('reg-toggle-pw');
+  const errorEl = document.getElementById('register-error');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let isSubmitting = false;
+
+  toggleBtn?.addEventListener('click', () => {
+    if (!pwInput) return;
+    const isHidden = pwInput.type === 'password';
+    pwInput.type = isHidden ? 'text' : 'password';
+    toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (errorEl) errorEl.hidden = true;
+
+    const name = nameInput?.value.trim() || '';
+    const email = emailInput?.value.trim() || '';
+    const phone = phoneInput?.value.trim() || '';
+    const password = pwInput?.value || '';
+    const confirm = confirmInput?.value || '';
+
+    const showErr = (msg) => {
+      if (errorEl) {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+      }
+    };
+
+    if (!name || !email || !phone || !password) return showErr('Fill in name, email, phone, and password.');
+    if (password.length < 8) return showErr('Password must be at least 8 characters.');
+    if (password !== confirm) return showErr('Passwords do not match.');
+
+    if (getApiBase()) {
+      isSubmitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, phone, password }),
+        });
+        const user = res?.user || res || { name, email, role: 'user' };
+        saveSession(user.name || name, user.email || email, user.role || 'user', user.wallet_balance);
+        updateAuthNavigation();
+        window.location.href = './index.html';
+      } catch (err) {
+        showErr(err.message || 'Could not create account.');
+      } finally {
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
+    saveSession(name, email, 'user');
+    updateAuthNavigation();
+    window.location.href = './index.html';
+  });
+}
+
+// 4. Products Catalog Page
 function initProductsPage() {
   const grid = document.getElementById('product-grid');
   if (!grid) return;
@@ -1956,18 +2014,14 @@ function initProductsPage() {
   let catalog = getProducts(false);
   const params = new URLSearchParams(window.location.search);
   const rawCat = params.get('cat') || 'all';
-  let activeCat = rawCat === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, rawCat)
-    ? rawCat
-    : 'all';
+  let activeCat = rawCat === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, rawCat) ? rawCat : 'all';
   let priceRange = 'all';
   let sortBy = 'featured';
   let searchQuery = params.get('q') || '';
 
   const searchInput = document.getElementById('product-search');
   if (searchInput && searchQuery) searchInput.value = searchQuery;
-  if (searchInput && params.get('focus') === 'search') {
-    searchInput.focus();
-  }
+  if (searchInput && params.get('focus') === 'search') searchInput.focus();
 
   const filterPopover = document.querySelector('.filter-popover');
   const filtersToggleBtn = document.getElementById('filters-toggle-btn');
@@ -1982,6 +2036,9 @@ function initProductsPage() {
   const priceButtons = document.querySelectorAll('#price-filters .filter-option-btn');
 
   const PRICE_RANGES = {
+    low: (rate) => rate <= 150,
+    mid: (rate) => rate > 150 && rate <= 300,
+    high: (rate) => rate > 300,
     '1000-2500': (rate) => rate >= 1000 && rate <= 2500,
     '2500-3500': (rate) => rate > 2500 && rate <= 3500,
     '3500-plus': (rate) => rate > 3500,
@@ -2005,36 +2062,24 @@ function initProductsPage() {
     const list = catalog.filter((p) => {
       if (activeCat !== 'all' && p.category !== activeCat) return false;
       if (matchesPrice && !matchesPrice(p.dailyRate)) return false;
-      if (q && !p.name.toLowerCase().includes(q) && !p.categoryLabel.toLowerCase().includes(q)) {
+      if (q && !p.name.toLowerCase().includes(q) && !p.categoryLabel.toLowerCase().includes(q) && !p.shortSpec.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
 
-    if (SORT_COMPARATORS[sortBy]) {
-      list.sort(SORT_COMPARATORS[sortBy]);
-    }
+    if (SORT_COMPARATORS[sortBy]) list.sort(SORT_COMPARATORS[sortBy]);
 
-    sortButtons.forEach((btn) => {
-      btn.classList.toggle('filter-option-btn--active', btn.dataset.sort === sortBy);
-    });
-    catButtons.forEach((btn) => {
-      btn.classList.toggle('filter-cat-btn--active', btn.dataset.cat === activeCat);
-    });
-    priceButtons.forEach((btn) => {
-      btn.classList.toggle('filter-option-btn--active', btn.dataset.price === priceRange);
-    });
+    sortButtons.forEach((btn) => btn.classList.toggle('filter-option-btn--active', btn.dataset.sort === sortBy));
+    catButtons.forEach((btn) => btn.classList.toggle('filter-cat-btn--active', btn.dataset.cat === activeCat));
+    priceButtons.forEach((btn) => btn.classList.toggle('filter-option-btn--active', btn.dataset.price === priceRange));
 
-    const dropdownFilterCount =
-      (priceRange !== 'all' ? 1 : 0) + (sortBy !== 'featured' ? 1 : 0);
-
+    const dropdownFilterCount = (priceRange !== 'all' ? 1 : 0) + (sortBy !== 'featured' ? 1 : 0);
     if (activeBadge) {
       activeBadge.textContent = String(dropdownFilterCount);
       activeBadge.hidden = dropdownFilterCount === 0;
     }
-    if (filtersToggleBtn) {
-      filtersToggleBtn.classList.toggle('filter-trigger-btn--active', dropdownFilterCount > 0);
-    }
+    filtersToggleBtn?.classList.toggle('filter-trigger-btn--active', dropdownFilterCount > 0);
     if (resetBtn) resetBtn.hidden = dropdownFilterCount === 0 && activeCat === 'all' && !q;
     if (countEl) countEl.textContent = `${list.length} ${list.length === 1 ? 'result' : 'results'}`;
 
@@ -2044,53 +2089,11 @@ function initProductsPage() {
     }
 
     const compareSet = new Set(getCompareIds());
-    grid.innerHTML = list
-      .map(
-        (p) => `
-        <article class="product-card">
-          <div class="product-card__media">
-            <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="product-card__img" />
-          </div>
-          <p class="eyebrow">${escapeHtml(p.categoryLabel)}</p>
-          <h3 class="product-card__title">${escapeHtml(p.name)}</h3>
-          <p class="body-muted-sm">Rent from ${escapeHtml(formatInr(p.dailyRate))} / day</p>
-          <div class="product-card__actions">
-            <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
-            <button type="button" class="btn-neon-sm" data-card-cart="${escapeHtml(p.id)}">+ Cart</button>
-            <button type="button" class="btn-outline-sm${compareSet.has(p.id) ? ' btn-outline-sm--active' : ''}" data-card-compare="${escapeHtml(p.id)}">
-              ${compareSet.has(p.id) ? 'Comparing' : 'Compare'}
-            </button>
-          </div>
-        </article>
-      `
-      )
-      .join('');
+    grid.innerHTML = list.map((p) => renderProductCardHtml(p, { compareSet })).join('');
+    grid.querySelectorAll('.product-card__img').forEach((img) => attachImgFallback(img));
   }
 
-  grid.addEventListener('click', (e) => {
-    const cartBtn = e.target.closest('[data-card-cart]');
-    if (cartBtn) {
-      const id = cartBtn.dataset.cardCart;
-      const prod = catalog.find((p) => p.id === id);
-      if (prod) {
-        addToCart(prod.id, 'rent', 3);
-        showSiteToast(`Added "${prod.name}" (3 days) to cart.`);
-      }
-      return;
-    }
-
-    const cmpBtn = e.target.closest('[data-card-compare]');
-    if (cmpBtn) {
-      const id = cmpBtn.dataset.cardCompare;
-      const res = toggleCompareId(id);
-      renderProducts();
-      showSiteToast(
-        res.added
-          ? `Added to compare (${res.ids.length}/3).`
-          : 'Removed from comparison.'
-      );
-    }
-  });
+  wireProductCardGrid(grid, () => catalog, renderProducts);
 
   function resetAllFilters() {
     activeCat = 'all';
@@ -2107,52 +2110,21 @@ function initProductsPage() {
       setDropdownOpen(filtersDropdown.hidden);
     });
     document.addEventListener('click', (e) => {
-      if (!filtersDropdown.hidden && filterPopover && !filterPopover.contains(e.target)) {
-        setDropdownOpen(false);
-      }
+      if (!filtersDropdown.hidden && filterPopover && !filterPopover.contains(e.target)) setDropdownOpen(false);
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !filtersDropdown.hidden) setDropdownOpen(false);
     });
   }
-
-  if (filtersDoneBtn) {
-    filtersDoneBtn.addEventListener('click', () => setDropdownOpen(false));
-  }
-
-  sortButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      sortBy = btn.dataset.sort || 'featured';
-      renderProducts();
-    });
-  });
-
-  catButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeCat = btn.dataset.cat || 'all';
-      renderProducts();
-    });
-  });
-
-  priceButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      priceRange = btn.dataset.price || 'all';
-      renderProducts();
-    });
-  });
-
-  if (searchInput) {
-    searchInput.addEventListener('input', () => {
-      searchQuery = searchInput.value;
-      renderProducts();
-    });
-  }
-
-  if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
-  if (dropdownResetBtn) dropdownResetBtn.addEventListener('click', resetAllFilters);
+  filtersDoneBtn?.addEventListener('click', () => setDropdownOpen(false));
+  sortButtons.forEach((btn) => btn.addEventListener('click', () => { sortBy = btn.dataset.sort || 'featured'; renderProducts(); }));
+  catButtons.forEach((btn) => btn.addEventListener('click', () => { activeCat = btn.dataset.cat || 'all'; renderProducts(); }));
+  priceButtons.forEach((btn) => btn.addEventListener('click', () => { priceRange = btn.dataset.price || 'all'; renderProducts(); }));
+  searchInput?.addEventListener('input', () => { searchQuery = searchInput.value; renderProducts(); });
+  resetBtn?.addEventListener('click', resetAllFilters);
+  dropdownResetBtn?.addEventListener('click', resetAllFilters);
 
   renderProducts();
-
   if (getApiBase()) {
     syncProductsFromBackend().then((fresh) => {
       catalog = fresh;
@@ -2369,76 +2341,6 @@ function initDevicePage() {
   if (getApiBase()) {
     syncProductsFromBackend().then(renderDevice);
   }
-}
-
-// 5. Register Page
-function initRegisterPage() {
-  const form = document.getElementById('register-form');
-  if (!form) return;
-
-  const nameInput = document.getElementById('reg-name');
-  const emailInput = document.getElementById('reg-email');
-  const phoneInput = document.getElementById('reg-phone');
-  const pwInput = document.getElementById('reg-password');
-  const confirmInput = document.getElementById('reg-confirm');
-  const toggleBtn = document.getElementById('reg-toggle-pw');
-  const errorEl = document.getElementById('register-error');
-  const submitBtn = form.querySelector('button[type="submit"]');
-  let isSubmitting = false;
-
-  if (toggleBtn && pwInput) {
-    toggleBtn.addEventListener('click', () => {
-      const hidden = pwInput.type === 'password';
-      pwInput.type = hidden ? 'text' : 'password';
-      toggleBtn.textContent = hidden ? 'Hide' : 'Show';
-    });
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (isSubmitting) return;
-    if (errorEl) errorEl.hidden = true;
-
-    const name = nameInput ? nameInput.value.trim() : '';
-    const email = emailInput ? emailInput.value.trim() : '';
-    const phone = phoneInput ? phoneInput.value.trim() : '';
-    const password = pwInput ? pwInput.value : '';
-    const confirm = confirmInput ? confirmInput.value : '';
-
-    const showErr = (msg) => {
-      if (errorEl) {
-        errorEl.textContent = msg;
-        errorEl.hidden = false;
-      }
-    };
-
-    if (!name || !email || !phone || !password) return showErr('Fill in name, email, phone, and password.');
-    if (password.length < 8) return showErr('Password must be at least 8 characters.');
-    if (password !== confirm) return showErr('Passwords do not match.');
-
-    if (getApiBase()) {
-      isSubmitting = true;
-      if (submitBtn) submitBtn.disabled = true;
-      try {
-        const res = await apiRequest('/api/auth/register', {
-          method: 'POST',
-          body: JSON.stringify({ name, email, phone, password }),
-        });
-        const user = res?.user || res || { name, email, role: 'user' };
-        saveSession(user.name || name, user.email || email, user.role || 'user');
-        window.location.href = './index.html';
-      } catch (err) {
-        showErr(err.message || 'Could not create account.');
-      } finally {
-        isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
-      }
-      return;
-    }
-
-    saveSession(name, email, 'user');
-    window.location.href = './index.html';
-  });
 }
 
 // 6. List / Sell a Device Page
