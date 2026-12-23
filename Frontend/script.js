@@ -3780,7 +3780,7 @@ function initOffersPage() {
   loadAndRenderBundles();
 }
 
-// 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
+// 10. Account Workspace (Dashboard, Rentals Lifecycle, Listings Delete/Requests, Wishlist, Verified Wallet, Profile)
 function initAccountPage() {
   const signedInWrap = document.getElementById('account-signed-in');
   const guestCard = document.getElementById('account-guest-card');
@@ -3794,131 +3794,322 @@ function initAccountPage() {
 
   signedInWrap.hidden = false;
   const params = new URLSearchParams(window.location.search);
-  const validTabs = new Set(['rentals', 'orders', 'listings', 'wishlist', 'wallet', 'notifications']);
-  let activeTab = validTabs.has(params.get('tab')) ? params.get('tab') : 'rentals';
+  const validTabs = new Set(['dashboard', 'rentals', 'orders', 'listings', 'wishlist', 'wallet', 'messages', 'notifications', 'profile']);
+  let activeTab = validTabs.has(params.get('tab')) ? params.get('tab') : 'dashboard';
 
   const TAB_TITLES = {
+    dashboard: 'Account dashboard',
     rentals: 'My rentals',
-    orders: 'My orders',
-    listings: 'My listings',
-    wishlist: 'Wishlist',
-    wallet: 'Wallet',
+    orders: 'My purchase orders',
+    listings: 'My listings & incoming requests',
+    wishlist: 'Saved wishlist',
+    wallet: 'RentIT Wallet & payment history',
+    messages: 'Messages & Chat',
     notifications: 'Notifications',
+    profile: 'Profile settings',
   };
 
   const tabBtns = document.querySelectorAll('[data-account-tab]');
   const panelTitle = document.getElementById('account-panel-title');
   const panelBody = document.getElementById('account-panel-body');
 
+  // Wallet Checkout Modal Elements
+  const walletModal = document.getElementById('wallet-checkout-modal');
+  const walletSummary = document.getElementById('wallet-checkout-summary');
+  const walletMethodSel = document.getElementById('wallet-method-select');
+  const walletErr = document.getElementById('wallet-checkout-error');
+  const walletConfirmBtn = document.getElementById('wallet-pay-confirm-btn');
+  const walletFailBtn = document.getElementById('wallet-pay-fail-btn');
+  const walletCancelBtn = document.getElementById('wallet-pay-cancel-btn');
+
+  // Confirmation Modal Elements
+  const confirmModal = document.getElementById('account-confirm-modal');
+  const confirmTitle = document.getElementById('acc-confirm-title');
+  const confirmDesc = document.getElementById('acc-confirm-desc');
+  const confirmOk = document.getElementById('acc-confirm-ok');
+  const confirmCancel = document.getElementById('acc-confirm-cancel');
+  let pendingConfirmFn = null;
+
+  let activityState = getAccountActivity();
+  let walletData = {
+    wallet_balance: Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance || 0),
+    policy_note: 'Wallet balance can be used for rentals and security deposits. Non-withdrawable.',
+    transactions: [],
+  };
+  let profileData = { ...session, phone: '', address: '' };
+  let activeGatewayOrderId = null;
+
+  function openConfirmModal(title, desc, fn) {
+    pendingConfirmFn = fn;
+    if (confirmTitle) confirmTitle.textContent = title;
+    if (confirmDesc) confirmDesc.textContent = desc;
+    if (confirmModal) confirmModal.hidden = false;
+  }
+
+  confirmCancel?.addEventListener('click', () => {
+    if (confirmModal) confirmModal.hidden = true;
+    pendingConfirmFn = null;
+  });
+  confirmOk?.addEventListener('click', async () => {
+    if (typeof pendingConfirmFn === 'function') {
+      confirmOk.disabled = true;
+      try {
+        await pendingConfirmFn();
+      } finally {
+        confirmOk.disabled = false;
+      }
+    }
+    if (confirmModal) confirmModal.hidden = true;
+    pendingConfirmFn = null;
+  });
+
+  let chatThreads = [];
+  let activeThreadId = null;
+  let activeChatFilter = 'all';
+
+  async function refreshAccountData() {
+    if (!getApiBase()) return;
+    try {
+      const [meRes, actRes, walRes, chatRes] = await Promise.all([
+        apiRequest('/api/auth/me', { method: 'GET' }),
+        apiRequest('/api/account/activity', { method: 'GET' }),
+        apiRequest('/api/wallet', { method: 'GET' }).catch(() => null),
+        apiRequest('/api/chat/threads', { method: 'GET' }).catch(() => null),
+      ]);
+      if (meRes) {
+        const u = meRes.user || meRes;
+        profileData = { ...profileData, ...u };
+        saveSession(u.name, u.email, u.role, u.wallet_balance);
+      }
+      if (actRes) activityState = actRes;
+      if (walRes) walletData = walRes;
+      if (chatRes && Array.isArray(chatRes.threads)) {
+        chatThreads = chatRes.threads;
+        if (!activeThreadId && chatThreads.length > 0) activeThreadId = chatThreads[0].thread_id;
+      }
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearSession();
+        updateAuthNavigation();
+        signedInWrap.hidden = true;
+        guestCard.hidden = false;
+      }
+    }
+  }
+
   function renderTab() {
-    tabBtns.forEach((b) => {
-      b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab);
-    });
+    tabBtns.forEach((b) => b.classList.toggle('account-tab-btn--active', b.dataset.accountTab === activeTab));
     if (panelTitle) panelTitle.textContent = TAB_TITLES[activeTab] || 'My account';
     if (!panelBody) return;
 
-    const activity = getAccountActivity();
-    if (activeTab === 'wallet') {
-      const savedBalance = Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance);
-      const balance = Number.isFinite(savedBalance) && savedBalance >= 0 ? savedBalance : 2500;
+    const currentBalance = getApiBase()
+      ? Number(walletData.wallet_balance || 0)
+      : Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance || 0);
+
+    if (activeTab === 'dashboard') {
       panelBody.innerHTML = `
-        <div class="account-item-row">
-          <div>
-            <div class="account-item-row__title">Available RentIT Credits</div>
-            <div class="account-item-row__meta">Signed in as ${escapeHtml(session.email)}</div>
+        <div class="form-grid-2">
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Active &amp; requested rentals</span>
+            <strong style="font-size:26px">${activityState.rentals.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="rentals">View rentals</button>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <strong>${escapeHtml(formatInr(balance))}</strong>
-            <button type="button" id="wallet-topup-btn" class="btn-neon-sm">+ Add ₹1,000 demo</button>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">My device listings</span>
+            <strong style="font-size:26px">${activityState.listings.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="listings">Manage listings</button>
+          </div>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Wallet balance (non-withdrawable)</span>
+            <strong style="font-size:26px">${escapeHtml(formatInr(currentBalance))}</strong>
+            <button type="button" class="btn-neon-sm" data-jump-tab="wallet">Open wallet &amp; add money</button>
+          </div>
+          <div class="pricing-highlight-box">
+            <span class="eyebrow">Saved wishlist items</span>
+            <strong style="font-size:26px">${activityState.wishlist.length}</strong>
+            <button type="button" class="btn-outline-sm" data-jump-tab="wishlist">Open wishlist</button>
           </div>
         </div>
       `;
-      document.getElementById('wallet-topup-btn')?.addEventListener('click', () => {
-        safeStorageSet(WALLET_KEY, { balance: balance + 1000 });
-        renderTab();
-        showSiteToast('Added ₹1,000 demo credits.');
-      });
       return;
     }
 
-    const items = activity[activeTab] || [];
+    if (activeTab === 'wallet') {
+      const txs = Array.isArray(walletData.transactions) ? walletData.transactions : [];
+      panelBody.innerHTML = `
+        <div class="pricing-highlight-box">
+          <div class="kv-row">
+            <div>
+              <div class="account-item-row__title">Available RentIT Wallet Balance</div>
+              <div class="account-item-row__meta">${escapeHtml(walletData.policy_note || 'Usable for rentals and deposits; non-withdrawable.')}</div>
+            </div>
+            <strong style="font-size:24px">${escapeHtml(formatInr(currentBalance))}</strong>
+          </div>
+          <form id="wallet-add-form" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px" novalidate>
+            <input id="wallet-topup-amount" type="number" min="100" max="100000" step="50" value="1000" class="form-input" style="max-width:200px" aria-label="Amount to add" />
+            <button type="submit" class="btn-neon-sm">Add money via checkout</button>
+          </form>
+          <div id="wallet-add-err" class="status-banner status-banner--error" hidden></div>
+        </div>
+
+        <h3 class="card-heading" style="font-size:18px;margin-top:8px">Transaction history</h3>
+        ${
+          txs.length === 0
+            ? '<p class="body-muted">No wallet transactions recorded yet.</p>'
+            : txs
+                .map((tx) => {
+                  const pillCls =
+                    tx.status === 'SUCCESS'
+                      ? 'tx-status-pill--success'
+                      : tx.status === 'FAILED'
+                        ? 'tx-status-pill--failed'
+                        : 'tx-status-pill--pending';
+                  return `
+                    <div class="account-item-row">
+                      <div>
+                        <div class="account-item-row__title">${escapeHtml(tx.tx_type_label || tx.tx_type)}</div>
+                        <div class="account-item-row__meta">
+                          ${escapeHtml(tx.description || '')} · ${escapeHtml(tx.payment_method || '')} · ${escapeHtml(String(tx.created_at || '').slice(0, 10))}
+                        </div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                        <strong>${escapeHtml(formatInr(tx.amount))}</strong>
+                        <span class="tx-status-pill ${pillCls}">${escapeHtml(tx.status)}</span>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')
+        }
+      `;
+      return;
+    }
+
+    if (activeTab === 'profile') {
+      panelBody.innerHTML = `
+        <form id="profile-settings-form" class="auth-form" novalidate>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="prof-name">Full name</label>
+              <input id="prof-name" type="text" class="form-input" value="${escapeHtml(profileData.name || session.name)}" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-email">Email</label>
+              <input id="prof-email" type="email" class="form-input" value="${escapeHtml(profileData.email || session.email)}" disabled />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-phone">Phone number</label>
+              <input id="prof-phone" type="tel" class="form-input" value="${escapeHtml(profileData.phone || '')}" placeholder="9876543210" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="prof-address">City / delivery address</label>
+              <input id="prof-address" type="text" class="form-input" value="${escapeHtml(profileData.address || '')}" placeholder="Bengaluru, IN" />
+            </div>
+          </div>
+          <div id="prof-status" class="status-banner status-banner--success" hidden></div>
+          <div id="prof-error" class="status-banner status-banner--error" hidden></div>
+          <button type="submit" class="btn-neon-sm">Save profile changes</button>
+        </form>
+      `;
+      return;
+    }
+
+    if (activeTab === 'listings') {
+      const listings = activityState.listings || [];
+      const incoming = activityState.owner_orders || [];
+      panelBody.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3 class="card-heading" style="font-size:18px">Published listings</h3>
+          <a href="./list-device.html" class="btn-neon-sm">+ List a new device</a>
+        </div>
+        ${
+          listings.length === 0
+            ? '<p class="body-muted">You have not listed any devices yet.</p>'
+            : listings
+                .map(
+                  (item) => `
+                  <div class="account-item-row">
+                    <div>
+                      <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+                      <div class="account-item-row__meta">${escapeHtml(item.category || '')} · ${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                      <strong>${escapeHtml(item.price)}</strong>
+                      <a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>
+                      <button type="button" class="btn-outline-sm" data-delete-listing="${escapeHtml(item.id)}" data-listing-name="${escapeHtml(item.name)}">Delete listing</button>
+                    </div>
+                  </div>
+                `
+                )
+                .join('')
+        }
+        <div class="section-divider" style="margin:8px 0"></div>
+        <h3 class="card-heading" style="font-size:18px">Incoming booking requests (Owner actions)</h3>
+        ${
+          incoming.length === 0
+            ? '<p class="body-muted">No incoming rental or purchase requests for your listings yet.</p>'
+            : incoming
+                .map((o) => `
+                  <div class="account-item-row">
+                    <div>
+                      <div class="account-item-row__title">#${o.order_id} · ${escapeHtml(o.name)} (${escapeHtml(o.order_type)})</div>
+                      <div class="account-item-row__meta">Customer: ${escapeHtml(o.customer_name)} · Status: ${escapeHtml(o.status)} ${o.start_date ? `· Started ${escapeHtml(o.start_date)}` : ''}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <strong>${escapeHtml(o.price)}</strong>
+                      ${o.status_code === 'PENDING' ? `<button type="button" class="btn-neon-sm" data-order-act="approve" data-order-id="${o.order_id}">Approve</button><button type="button" class="btn-outline-sm" data-order-act="reject" data-order-id="${o.order_id}">Reject</button>` : ''}
+                      ${o.status_code === 'APPROVED' || o.status_code === 'CONFIRMED' ? `<button type="button" class="btn-outline-sm" data-order-act="dispatch" data-order-id="${o.order_id}">Dispatch</button>` : ''}
+                      ${o.status_code === 'APPROVED' || o.status_code === 'DISPATCHED' || o.status_code === 'CONFIRMED' ? `<button type="button" class="btn-neon-sm" data-order-act="deliver" data-order-id="${o.order_id}">Confirm Delivery</button>` : ''}
+                      ${o.status_code === 'ACTIVE' || o.status_code === 'RETURN_REQUESTED' ? `<button type="button" class="btn-neon-sm" data-order-act="complete" data-order-id="${o.order_id}">Complete &amp; Refund Deposit</button>` : ''}
+                    </div>
+                  </div>
+                `)
+                .join('')
+        }
+      `;
+      return;
+    }
+
+    const items = activityState[activeTab] || [];
     if (items.length === 0) {
       panelBody.innerHTML = `
-        <p class="body-muted">No items in ${escapeHtml(TAB_TITLES[activeTab].toLowerCase())} yet.</p>
+        <p class="body-muted">No items in ${escapeHtml((TAB_TITLES[activeTab] || 'account').toLowerCase())} yet.</p>
         <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
       `;
       return;
     }
 
-    panelBody.innerHTML = items
-      .map(
-        (item, idx) => `
-        <div class="account-item-row">
-          <div>
-            <div class="account-item-row__title">${escapeHtml(item.name)}</div>
-            <div class="account-item-row__meta">${escapeHtml(item.status)} · ${escapeHtml(item.date)}</div>
+    panelBody.innerHTML =
+      items
+        .map(
+          (item, idx) => `
+          <div class="account-item-row">
+            <div>
+              <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+              <div class="account-item-row__meta">
+                ${escapeHtml(item.status)} · ${escapeHtml(item.date)}
+                ${item.deposit > 0 ? ` · Deposit: ${escapeHtml(formatInr(item.deposit))}` : ''}
+                ${item.deposit_refunded > 0 ? ` · Refunded: ${escapeHtml(formatInr(item.deposit_refunded))}` : ''}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>${escapeHtml(item.price)}</strong>
+              ${activeTab === 'wishlist' && item.id ? `<button type="button" class="btn-neon-sm" data-wishlist-cart="${escapeHtml(item.id)}">+ Cart</button>` : ''}
+              ${activeTab === 'rentals' && (item.status_code === 'PENDING' || item.status_code === 'APPROVED') ? `<button type="button" class="btn-outline-sm" data-order-act="cancel" data-order-id="${item.order_id}">Cancel</button>` : ''}
+              ${(activeTab === 'rentals' && (item.status_code === 'APPROVED' || item.status_code === 'DISPATCHED')) ? `<button type="button" class="btn-neon-sm" data-order-act="deliver" data-order-id="${item.order_id}">Confirm delivery</button>` : ''}
+              ${(activeTab === 'rentals' && item.status_code === 'ACTIVE') || (activeTab === 'orders' && item.status_code === 'COMPLETED') ? `<button type="button" class="btn-outline-sm" data-order-return="${item.order_id}" data-order-type="${activeTab}">Request return</button>` : ''}
+              ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">Details</a>` : ''}
+              ${activeTab === 'wishlist' || activeTab === 'notifications' ? `<button type="button" class="btn-outline-sm" data-remove-idx="${idx}" data-remove-id="${escapeHtml(item.id || '')}">Remove</button>` : ''}
+            </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <strong>${escapeHtml(item.price)}</strong>
-            ${activeTab === 'wishlist' && item.id ? `<button type="button" class="btn-neon-sm" data-wishlist-cart="${escapeHtml(item.id)}">+ Cart</button>` : ''}
-            ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">View</a>` : ''}
-            <button type="button" class="btn-outline-sm" data-remove-idx="${idx}">Remove</button>
-          </div>
-        </div>
-      `
-      )
-      .join('') +
-      (activeTab === 'notifications' && items.length > 0
-        ? '<div style="margin-top:8px"><button type="button" id="clear-notifications-btn" class="btn-outline-sm">Clear all notifications</button></div>'
-        : '');
+        `
+        )
+        .join('');
   }
 
-  panelBody?.addEventListener('click', (e) => {
-    const wishCartBtn = e.target.closest('[data-wishlist-cart]');
-    if (wishCartBtn) {
-      const id = wishCartBtn.dataset.wishlistCart;
-      const prod = getProducts(false).find((p) => p.id === id);
-      if (prod) {
-        addToCart(prod.id, 'rent', 3);
-        showSiteToast(`Added "${prod.name}" to cart.`);
-      }
-      return;
-    }
-
-    if (e.target.id === 'clear-notifications-btn') {
-      const data = getAccountActivity();
-      data.notifications = [];
-      safeStorageSet(ACCOUNT_KEY, data);
-      renderTab();
-      return;
-    }
-
-    const rmBtn = e.target.closest('[data-remove-idx]');
-    if (!rmBtn) return;
-    const idx = Number(rmBtn.dataset.removeIdx);
-    const data = getAccountActivity();
-    if (Array.isArray(data[activeTab]) && idx >= 0 && idx < data[activeTab].length) {
-      data[activeTab].splice(idx, 1);
-      safeStorageSet(ACCOUNT_KEY, data);
-      renderTab();
-    }
-  });
-
-  tabBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeTab = btn.dataset.accountTab || 'rentals';
-      try {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('tab', activeTab);
-        window.history.replaceState(null, '', nextUrl.toString());
-      } catch {
-        // Ignore history API errors in restricted contexts
-      }
-      renderTab();
-    });
-  });
-
+  tabBtns.forEach((btn) => btn.addEventListener('click', () => { activeTab = btn.dataset.accountTab || 'dashboard'; renderTab(); }));
   renderTab();
+  refreshAccountData().then(renderTab);
 }
 
 // 11. Help & Support Page
