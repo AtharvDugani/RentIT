@@ -2894,6 +2894,261 @@ function initListDevicePage() {
   });
 }
 
+// 7. Compare Devices Page (Category-restricted, compact object-fit:contain, remove button, mobile responsive)
+function initComparePage() {
+  const thead = document.getElementById('compare-thead');
+  const tbody = document.getElementById('compare-tbody');
+  const tableWrap = document.getElementById('compare-table-wrap');
+  const mobileWrap = document.getElementById('compare-mobile-cards');
+  const emptyEl = document.getElementById('compare-empty');
+  const noticeEl = document.getElementById('compare-notice');
+  const catSelect = document.getElementById('cmp-category-select');
+  if (!thead || !tbody) return;
+
+  let catalog = getProducts(false);
+  const selectors = [
+    document.getElementById('cmp-slot-0'),
+    document.getElementById('cmp-slot-1'),
+    document.getElementById('cmp-slot-2'),
+  ];
+
+  const params = new URLSearchParams(window.location.search);
+  const queryIds = (params.get('ids') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  const initialIds = queryIds.length > 0 ? queryIds : getCompareIds();
+
+  let activeCategory = 'laptops';
+  const firstFound = initialIds.map((id) => catalog.find((p) => p.id === id)).find(Boolean);
+  if (firstFound) activeCategory = firstFound.category;
+  else if (params.get('category') && CATEGORY_LABELS[params.get('category')]) activeCategory = params.get('category');
+
+  let selectedIds = initialIds.filter((id) => {
+    const dev = catalog.find((p) => p.id === id);
+    return dev && dev.category === activeCategory;
+  });
+
+  if (initialIds.some((id) => {
+    const dev = catalog.find((p) => p.id === id);
+    return dev && dev.category !== activeCategory;
+  })) {
+    if (noticeEl) {
+      noticeEl.textContent = `Filtered comparison to ${CATEGORY_LABELS[activeCategory]}. Only devices in the same category can be compared.`;
+      noticeEl.hidden = false;
+    }
+  }
+
+  if (selectedIds.length === 0 && queryIds.length === 0 && getCompareIds().length === 0) {
+    const sameCat = catalog.filter((p) => p.category === activeCategory);
+    if (sameCat.length >= 2) selectedIds = [sameCat[0].id, sameCat[1].id, ''];
+  }
+  while (selectedIds.length < 3) selectedIds.push('');
+
+  function populateSelectors() {
+    if (catSelect) catSelect.value = activeCategory;
+    const catDevices = catalog.filter((p) => p.category === activeCategory);
+    selectors.forEach((sel, idx) => {
+      if (!sel) return;
+      sel.innerHTML =
+        `<option value="">— Select ${escapeHtml(CATEGORY_LABELS[activeCategory].toLowerCase())} —</option>` +
+        catDevices
+          .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(formatInr(p.rate15Day))}/15d)</option>`)
+          .join('');
+      sel.value = selectedIds[idx] || '';
+    });
+  }
+
+  function removeComparedId(idToRemove) {
+    selectedIds = selectedIds.map((id) => (id === idToRemove ? '' : id)).filter(Boolean);
+    safeStorageSet(COMPARE_KEY, selectedIds);
+    while (selectedIds.length < 3) selectedIds.push('');
+    populateSelectors();
+    renderComparison();
+  }
+
+  async function renderComparison() {
+    const seen = new Set();
+    let active = selectedIds
+      .filter((id) => {
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((id) => catalog.find((p) => p.id === id && p.category === activeCategory))
+      .filter(Boolean);
+
+    if (getApiBase() && active.length > 0) {
+      try {
+        const res = await apiRequest(`/api/compare?ids=${encodeURIComponent(active.map((p) => p.id).join(','))}`, { method: 'GET' });
+        if (res && Array.isArray(res.devices)) {
+          active = res.devices.map(normalizeProduct).filter(Boolean);
+        }
+      } catch (err) {
+        if (noticeEl) {
+          noticeEl.textContent = err.message || 'Category comparison restriction triggered.';
+          noticeEl.hidden = false;
+        }
+      }
+    }
+
+    if (active.length === 0) {
+      if (emptyEl) emptyEl.hidden = false;
+      if (tableWrap) tableWrap.hidden = true;
+      if (mobileWrap) mobileWrap.innerHTML = '';
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+      return;
+    }
+
+    if (emptyEl) emptyEl.hidden = true;
+    if (tableWrap) tableWrap.hidden = false;
+
+    const lowest15 = Math.min(...active.map((p) => p.rate15Day));
+    const schemaFields = CATEGORY_COMPARE_SCHEMA[activeCategory] || [];
+
+    thead.innerHTML = `
+      <tr>
+        <th>Device</th>
+        ${active
+          .map(
+            (p) => `
+            <th>
+              <div class="compare-device-head">
+                <div class="compare-device-head__top">
+                  <span class="eyebrow">${escapeHtml(p.categoryLabel)}</span>
+                  <button type="button" class="btn-outline-sm" data-cmp-remove="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">Remove</button>
+                </div>
+                <a href="./device.html?id=${encodeURIComponent(p.id)}" class="compare-device-head__media">
+                  <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-device-head__img" />
+                </a>
+                <a href="./device.html?id=${encodeURIComponent(p.id)}" style="font-weight:700;font-size:15px">${escapeHtml(p.name)}</a>
+                <button type="button" class="btn-neon-sm" data-cmp-cart="${escapeHtml(p.id)}">+ Add to Cart (15d)</button>
+              </div>
+            </th>
+          `
+          )
+          .join('')}
+      </tr>
+    `;
+
+    const rows = [
+      [
+        '15-day rental',
+        (p) =>
+          `<strong>${escapeHtml(formatInr(p.rate15Day))}</strong>${
+            p.rate15Day === lowest15 && active.length > 1 ? '<span class="best-price-tag">Best value</span>' : ''
+          }`,
+        (p) => p.rate15Day,
+      ],
+      ['Monthly (30d)', (p) => escapeHtml(formatInr(p.monthlyRate)), (p) => p.monthlyRate],
+      ['Daily reference', (p) => `${escapeHtml(formatInr(p.dailyRate))} / day`, (p) => p.dailyRate],
+      ['Security deposit', (p) => `${escapeHtml(formatInr(p.securityDeposit))} (refundable)`, (p) => p.securityDeposit],
+      ['Buy price', (p) => escapeHtml(formatInr(p.buyPrice)), (p) => p.buyPrice],
+      ['Condition', (p) => escapeHtml(p.condition), (p) => p.condition],
+      ['Device age', (p) => `${escapeHtml(p.ageMonths)} months`, (p) => p.ageMonths],
+      ...schemaFields.map(([key, label]) => [
+        label,
+        (p) => escapeHtml(p.specDetails?.[key] || '—'),
+        (p) => p.specDetails?.[key] || '—',
+      ]),
+      ['Owner & rating', (p) => `${escapeHtml(p.owner)} · ${escapeHtml(p.rating)}`, (p) => p.owner],
+      ['Location', (p) => escapeHtml(p.location), (p) => p.location],
+    ];
+
+    tbody.innerHTML = rows
+      .map(([label, renderFn, rawFn]) => {
+        const vals = active.map((p) => String(rawFn(p)));
+        const hasDiff = active.length > 1 && new Set(vals).size > 1;
+        return `
+          <tr class="${hasDiff ? 'compare-row--diff' : ''}">
+            <td>${escapeHtml(label)}</td>
+            ${active.map((p) => `<td>${renderFn(p)}</td>`).join('')}
+          </tr>
+        `;
+      })
+      .join('');
+
+    if (mobileWrap) {
+      mobileWrap.innerHTML = active
+        .map(
+          (p) => `
+          <article class="surface-card">
+            <div class="compare-device-head__top">
+              <span class="eyebrow">${escapeHtml(p.categoryLabel)}</span>
+              <button type="button" class="btn-outline-sm" data-cmp-remove="${escapeHtml(p.id)}">Remove</button>
+            </div>
+            <a href="./device.html?id=${encodeURIComponent(p.id)}" class="compare-device-head__media">
+              <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-device-head__img" />
+            </a>
+            <h3 class="card-heading" style="font-size:18px">${escapeHtml(p.name)}</h3>
+            <div class="kv-list">
+              ${rows.map(([label, renderFn]) => `<div class="kv-row"><span>${escapeHtml(label)}</span><span>${renderFn(p)}</span></div>`).join('')}
+            </div>
+            <button type="button" class="btn-neon-full" data-cmp-cart="${escapeHtml(p.id)}">+ Add to Cart (15d)</button>
+          </article>
+        `
+        )
+        .join('');
+    }
+
+    document.querySelectorAll('.compare-device-head__img').forEach((img) => attachImgFallback(img));
+  }
+
+  catSelect?.addEventListener('change', () => {
+    activeCategory = normalizeCategory(catSelect.value);
+    const sameCat = catalog.filter((p) => p.category === activeCategory);
+    selectedIds = [sameCat[0]?.id || '', sameCat[1]?.id || '', ''];
+    safeStorageSet(COMPARE_KEY, selectedIds.filter(Boolean));
+    if (noticeEl) noticeEl.hidden = true;
+    populateSelectors();
+    renderComparison();
+  });
+
+  selectors.forEach((sel, idx) => {
+    sel?.addEventListener('change', () => {
+      selectedIds[idx] = sel.value;
+      safeStorageSet(COMPARE_KEY, [...new Set(selectedIds.filter(Boolean))]);
+      if (noticeEl) noticeEl.hidden = true;
+      renderComparison();
+    });
+  });
+
+  document.getElementById('compare-clear-btn')?.addEventListener('click', () => {
+    selectedIds = ['', '', ''];
+    safeStorageSet(COMPARE_KEY, []);
+    if (noticeEl) noticeEl.hidden = true;
+    populateSelectors();
+    renderComparison();
+  });
+
+  const handleActionClick = (e) => {
+    const rmBtn = e.target.closest('[data-cmp-remove]');
+    if (rmBtn) {
+      removeComparedId(rmBtn.dataset.cmpRemove);
+      return;
+    }
+    const cartBtn = e.target.closest('[data-cmp-cart]');
+    if (cartBtn) {
+      const prod = catalog.find((p) => p.id === cartBtn.dataset.cmpCart);
+      if (prod) {
+        addToCart(prod.id, 'rent', DEFAULT_MIN_DAYS);
+        showSiteToast(`Added "${prod.name}" (15d) to cart.`);
+      }
+    }
+  };
+
+  thead.addEventListener('click', handleActionClick);
+  mobileWrap?.addEventListener('click', handleActionClick);
+
+  populateSelectors();
+  renderComparison();
+  if (getApiBase()) {
+    syncProductsFromBackend().then((fresh) => {
+      catalog = fresh;
+      populateSelectors();
+      renderComparison();
+    });
+  }
+}
+
 // 7. Account Workspace Page (Rentals, Orders, Listings, Wishlist, Wallet, Notifications)
 function initAccountPage() {
   const signedInWrap = document.getElementById('account-signed-in');
@@ -3367,161 +3622,6 @@ function initCartPage() {
     syncProductsFromBackend().then((fresh) => {
       catalog = fresh;
       renderCart();
-    });
-  }
-}
-
-// 10. Compare Devices Page
-function initComparePage() {
-  const thead = document.getElementById('compare-thead');
-  const tbody = document.getElementById('compare-tbody');
-  if (!thead || !tbody) return;
-
-  let catalog = getProducts(false);
-  const selectors = [
-    document.getElementById('cmp-slot-0'),
-    document.getElementById('cmp-slot-1'),
-    document.getElementById('cmp-slot-2'),
-  ];
-
-  const params = new URLSearchParams(window.location.search);
-  const queryIds = (params.get('ids') || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 3);
-
-  let selectedIds = queryIds.length > 0 ? queryIds : getCompareIds();
-  if (selectedIds.length < 2 && catalog.length >= 2) {
-    selectedIds = [catalog[0].id, catalog[3]?.id || catalog[1].id, ''];
-  } else {
-    while (selectedIds.length < 3) selectedIds.push('');
-  }
-
-  function populateSelectors() {
-    selectors.forEach((sel, idx) => {
-      if (!sel) return;
-      sel.innerHTML =
-        `<option value="">— Select device —</option>` +
-        catalog
-          .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(formatInr(p.dailyRate))}/d)</option>`)
-          .join('');
-      sel.value = selectedIds[idx] || '';
-    });
-  }
-
-  populateSelectors();
-  selectors.forEach((sel, idx) => {
-    sel?.addEventListener('change', () => {
-      selectedIds[idx] = sel.value;
-      safeStorageSet(COMPARE_KEY, [...new Set(selectedIds.filter(Boolean))]);
-      renderComparison();
-    });
-  });
-
-  document.getElementById('compare-reset-btn')?.addEventListener('click', () => {
-    selectedIds = [catalog[0]?.id || '', catalog[1]?.id || '', ''];
-    safeStorageSet(COMPARE_KEY, selectedIds.filter(Boolean));
-    selectors.forEach((sel, i) => {
-      if (sel) sel.value = selectedIds[i] || '';
-    });
-    renderComparison();
-  });
-
-  function renderComparison() {
-    const seen = new Set();
-    const active = selectedIds
-      .filter((id) => {
-        if (!id || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      })
-      .map((id) => catalog.find((p) => p.id === id))
-      .filter(Boolean);
-
-    if (active.length === 0) {
-      thead.innerHTML = '';
-      tbody.innerHTML = '<tr><td class="body-muted">Select at least one device above to compare.</td></tr>';
-      return;
-    }
-
-    const lowestRate = Math.min(...active.map((p) => p.dailyRate));
-
-    thead.innerHTML = `
-      <tr>
-        <th>Device</th>
-        ${active
-          .map(
-            (p) => `
-            <th>
-              <div class="compare-device-head">
-                <img src="${escapeHtml(sanitizeUrl(p.image))}" alt="${escapeHtml(p.name)}" class="compare-device-head__img" />
-                <strong>${escapeHtml(p.name)}</strong>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <a href="./device.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">View</a>
-                  <button type="button" class="btn-neon-sm" data-cmp-cart="${escapeHtml(p.id)}">+ Cart</button>
-                </div>
-              </div>
-            </th>
-          `
-          )
-          .join('')}
-      </tr>
-    `;
-
-    const rows = [
-      ['Category', (p) => escapeHtml(p.categoryLabel)],
-      [
-        'Daily rate',
-        (p) =>
-          `<strong>${escapeHtml(formatInr(p.dailyRate))} / day</strong>${
-            p.dailyRate === lowestRate && active.length > 1
-              ? '<span class="best-price-tag">Best rate</span>'
-              : ''
-          }`,
-      ],
-      ['Buy price', (p) => escapeHtml(formatInr(p.buyPrice))],
-      ['Condition', (p) => escapeHtml(p.condition)],
-      ['Highlight', (p) => escapeHtml(p.shortSpec)],
-      ['Owner', (p) => `${escapeHtml(p.owner)} (${escapeHtml(p.rating)})`],
-      ['Location', (p) => escapeHtml(p.location)],
-      [
-        'Specs',
-        (p) =>
-          (p.specs || [])
-            .map(([k, v]) => `${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong>`)
-            .join('<br />') || '—',
-      ],
-    ];
-
-    tbody.innerHTML = rows
-      .map(
-        ([label, fn]) => `
-        <tr>
-          <td>${escapeHtml(label)}</td>
-          ${active.map((p) => `<td>${fn(p)}</td>`).join('')}
-        </tr>
-      `
-      )
-      .join('');
-  }
-
-  thead.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-cmp-cart]');
-    if (!btn) return;
-    const prod = catalog.find((p) => p.id === btn.dataset.cmpCart);
-    if (prod) {
-      addToCart(prod.id, 'rent', 3);
-      showSiteToast(`Added "${prod.name}" to cart.`);
-    }
-  });
-
-  renderComparison();
-  if (getApiBase()) {
-    syncProductsFromBackend().then((fresh) => {
-      catalog = fresh;
-      populateSelectors();
-      renderComparison();
     });
   }
 }
