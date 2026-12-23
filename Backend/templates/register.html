@@ -93,13 +93,25 @@
                 </div>
 
                 <div class="form-field">
+                  <label class="form-label" for="reg-phone">Phone number</label>
+                  <input
+                    id="reg-phone"
+                    type="tel"
+                    class="form-input"
+                    placeholder="9876543210"
+                    required
+                  />
+                </div>
+
+                <div class="form-field">
                   <label class="form-label" for="reg-password">Password</label>
                   <div class="form-input-wrap">
                     <input
                       id="reg-password"
                       type="password"
+                      minlength="8"
                       class="form-input form-input--with-icon"
-                      placeholder="At least 6 characters"
+                      placeholder="At least 8 characters"
                       required
                     />
                     <button

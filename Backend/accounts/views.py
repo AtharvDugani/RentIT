@@ -1,5 +1,7 @@
+from decimal import Decimal, InvalidOperation
 from django.contrib.auth import authenticate, login, logout
 from django.core.mail import send_mail
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -9,7 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from devices.models import Device
 from orders.models import Order
-from .models import Notification, User, WishlistItem
+from .models import ChatMessage, Notification, User, WishlistItem
 from .serializers import UserRegistrationSerializer
 
 
@@ -115,6 +117,34 @@ class MeAPIView(APIView):
         payload = serialize_user_payload(request.user)
         return Response({**payload, 'user': payload})
 
+    def patch(self, request):
+        user = request.user
+        name = (request.data.get('name') or '').strip()
+        phone = (request.data.get('phone') or '').strip()
+        address = (request.data.get('address') or '').strip()
+
+        update_fields = []
+        if name:
+            user.name = name[:100]
+            parts = user.name.split(None, 1)
+            user.first_name = parts[0]
+            user.last_name = parts[1] if len(parts) > 1 else ''
+            update_fields.extend(['name', 'first_name', 'last_name'])
+        if 'phone' in request.data:
+            if not phone:
+                return Response({'message': 'Phone number cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+            user.phone = phone[:15]
+            update_fields.append('phone')
+        if 'address' in request.data:
+            user.address = address
+            update_fields.append('address')
+
+        if update_fields:
+            user.save(update_fields=update_fields)
+
+        payload = serialize_user_payload(user)
+        return Response({'message': 'Profile updated.', **payload, 'user': payload})
+
 
 class AdminMeAPIView(APIView):
     permission_classes = [AllowAny]
@@ -210,13 +240,29 @@ class AccountActivityAPIView(APIView):
         purchases = []
         for o in orders:
             dev_ref = o.device.slug or str(o.device.device_id)
-            date_text = o.start_date.strftime('%d/%m/%Y') if o.start_date else f'Order #{o.order_id}'
+            delivery = o.deliveries.filter(direction='TO_CUSTOMER').order_by('-delivery_id').first()
+            start_str = o.start_date.isoformat() if o.start_date else None
+            end_str = o.end_date.isoformat() if o.end_date else None
+            date_text = (
+                f"{start_str} → {end_str}"
+                if start_str and end_str
+                else (f"Ends {end_str} (starts on delivery)" if end_str else f'Order #{o.order_id}')
+            )
             entry = {
                 'id': dev_ref,
                 'order_id': o.order_id,
                 'name': o.device.title,
-                'price': f"{_fmt_inr(o.agreed_price)} / day" if o.order_type == 'RENTAL' else _fmt_inr(o.agreed_price),
+                'price': _fmt_inr(o.rental_charge or o.agreed_price),
+                'deposit': float(o.security_deposit or 0),
+                'deposit_refunded': float(o.deposit_refunded or 0),
+                'deposit_deducted': float(o.deposit_deducted or 0),
                 'status': o.get_status_display(),
+                'status_code': o.status,
+                'delivery_status': delivery.status if delivery else 'PENDING',
+                'start_date': start_str,
+                'end_date': end_str,
+                'rental_days': o.rental_days,
+                'return_reason': o.return_reason,
                 'date': date_text,
             }
             if o.order_type == 'RENTAL':
@@ -224,15 +270,37 @@ class AccountActivityAPIView(APIView):
             else:
                 purchases.append(entry)
 
+        owner_orders = [
+            {
+                'id': o.device.slug or str(o.device.device_id),
+                'order_id': o.order_id,
+                'name': o.device.title,
+                'customer_name': o.customer.name,
+                'customer_email': o.customer.email,
+                'order_type': o.order_type,
+                'price': _fmt_inr(o.rental_charge or o.agreed_price),
+                'deposit': float(o.security_deposit or 0),
+                'status': o.get_status_display(),
+                'status_code': o.status,
+                'start_date': o.start_date.isoformat() if o.start_date else None,
+                'end_date': o.end_date.isoformat() if o.end_date else None,
+                'rental_days': o.rental_days,
+                'return_reason': o.return_reason,
+            }
+            for o in Order.objects.filter(device__owner=user).select_related('device', 'customer').order_by('-order_id')[:50]
+        ]
+
         listings = [
             {
                 'id': d.slug or str(d.device_id),
+                'device_id': d.device_id,
                 'name': d.title,
+                'category': d.category.category_name,
                 'price': f"{_fmt_inr(d.rental_price)} / day",
                 'status': 'Live listing' if d.status == 'ACTIVE' else 'Hidden',
                 'date': d.location or 'India',
             }
-            for d in Device.objects.filter(owner=user).order_by('-device_id')
+            for d in Device.objects.filter(owner=user).exclude(status='DELETED').select_related('category').order_by('-device_id')
         ]
 
         wishlist = [
@@ -243,7 +311,7 @@ class AccountActivityAPIView(APIView):
                 'status': 'Saved',
                 'date': w.created_at.strftime('%d/%m/%Y'),
             }
-            for w in WishlistItem.objects.filter(user=user).select_related('device')
+            for w in WishlistItem.objects.filter(user=user).exclude(device__status='DELETED').select_related('device')
         ]
 
         notifications = [
@@ -261,6 +329,7 @@ class AccountActivityAPIView(APIView):
             'wallet_balance': float(user.wallet_balance),
             'rentals': rentals,
             'orders': purchases,
+            'owner_orders': owner_orders,
             'listings': listings,
             'wishlist': wishlist,
             'notifications': notifications,
@@ -270,6 +339,12 @@ class AccountActivityAPIView(APIView):
 class WishlistAPIView(APIView):
     permission_classes = [AllowAny]
 
+    def get(self, request):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'items': []})
+        items = WishlistItem.objects.filter(user=request.user).exclude(device__status='DELETED').select_related('device')
+        return Response({'items': [w.device.slug or str(w.device.device_id) for w in items]})
+
     def post(self, request):
         if not request.user or not request.user.is_authenticated:
             return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
@@ -277,9 +352,9 @@ class WishlistAPIView(APIView):
         if not ref:
             return Response({'message': 'Device is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        device = Device.objects.filter(slug=ref).first()
+        device = Device.objects.exclude(status='DELETED').filter(slug=ref).first()
         if not device and ref.isdigit():
-            device = Device.objects.filter(pk=int(ref)).first()
+            device = Device.objects.exclude(status='DELETED').filter(pk=int(ref)).first()
         if not device:
             return Response({'message': 'Device not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -288,7 +363,7 @@ class WishlistAPIView(APIView):
             Notification.objects.create(
                 user=request.user,
                 device=device,
-                title=f"{device.title}: Saved",
+                title=f"{device.title}: Saved to wishlist",
                 price_text=f"{_fmt_inr(device.rental_price)} / day",
                 status='Saved',
             )
@@ -301,6 +376,17 @@ class WishlistAPIView(APIView):
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+    def delete(self, request, ref=None):
+        if not request.user or not request.user.is_authenticated:
+            return Response({'message': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        target_ref = str(ref or request.query_params.get('device') or '').strip()
+        device = Device.objects.filter(slug=target_ref).first()
+        if not device and target_ref.isdigit():
+            device = Device.objects.filter(pk=int(target_ref)).first()
+        if device:
+            WishlistItem.objects.filter(user=request.user, device=device).delete()
+        return Response({'saved': False})
 
 
 class DemoLoginAPIView(APIView):
@@ -351,3 +437,130 @@ class ForgotPasswordAPIView(APIView):
             )
 
         return Response({'message': f'Password reset instructions sent to {email}.'})
+
+
+def _serialize_chat_msg(msg, viewer_id):
+    return {
+        'message_id': msg.message_id,
+        'sender_id': msg.sender_id,
+        'sender_name': msg.sender.name,
+        'recipient_id': msg.recipient_id,
+        'recipient_name': msg.recipient.name,
+        'device_slug': msg.device.slug if msg.device else '',
+        'device_title': msg.device.title if msg.device else '',
+        'body': msg.body,
+        'proposed_daily_rate': float(msg.proposed_daily_rate) if msg.proposed_daily_rate is not None else None,
+        'is_mine': msg.sender_id == viewer_id,
+        'is_read': msg.is_read,
+        'created_at': msg.created_at.isoformat(),
+    }
+
+
+class ChatThreadsAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        msgs = (
+            ChatMessage.objects.filter(Q(sender=request.user) | Q(recipient=request.user))
+            .select_related('sender', 'recipient', 'device')
+            .order_by('created_at', 'message_id')
+        )
+
+        threads_map = {}
+        for m in msgs:
+            other = m.recipient if m.sender_id == request.user.user_id else m.sender
+            dev_key = m.device.slug if m.device else 'general'
+            key = f"{other.user_id}:{dev_key}"
+            is_owner_side = bool(m.device and m.device.owner_id == request.user.user_id)
+            if key not in threads_map:
+                threads_map[key] = {
+                    'thread_id': key,
+                    'peer_id': other.user_id,
+                    'peer_name': other.name,
+                    'peer_email': other.email,
+                    'device_slug': m.device.slug if m.device else '',
+                    'device_title': m.device.title if m.device else 'General inquiry',
+                    'perspective': 'owner' if is_owner_side else 'renter',
+                    'counterpart_role': 'Renter / Buyer' if is_owner_side else 'Owner',
+                    'unread_count': 0,
+                    'messages': [],
+                }
+            threads_map[key]['messages'].append(_serialize_chat_msg(m, request.user.user_id))
+            if m.recipient_id == request.user.user_id and not m.is_read:
+                threads_map[key]['unread_count'] += 1
+
+        threads = list(threads_map.values())
+        threads.sort(key=lambda t: t['messages'][-1]['created_at'] if t['messages'] else '', reverse=True)
+        return Response({'threads': threads})
+
+
+class ChatMarkReadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        peer_id = request.data.get('peer_id')
+        device_slug = (request.data.get('device_slug') or '').strip()
+        qs = ChatMessage.objects.filter(recipient=request.user, is_read=False)
+        if peer_id:
+            qs = qs.filter(sender_id=peer_id)
+        if device_slug:
+            qs = qs.filter(device__slug=device_slug)
+        updated = qs.update(is_read=True)
+        return Response({'marked_read': updated})
+
+
+class ChatSendAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        body = (request.data.get('body') or request.data.get('message') or '').strip()
+        if not body:
+            return Response({'message': 'Enter a message to send.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        device_ref = (request.data.get('device') or request.data.get('device_slug') or '').strip()
+        recipient_id = request.data.get('recipient_id')
+
+        device = None
+        if device_ref:
+            device = Device.objects.exclude(status='DELETED').filter(slug=device_ref).first()
+            if not device and device_ref.isdigit():
+                device = Device.objects.exclude(status='DELETED').filter(pk=int(device_ref)).first()
+
+        recipient = None
+        if recipient_id:
+            recipient = get_object_or_404(User, pk=recipient_id)
+        elif device is not None:
+            recipient = device.owner
+        else:
+            return Response({'message': 'Specify a recipient or device.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if recipient.user_id == request.user.user_id:
+            return Response({'message': 'You cannot start a chat with yourself on your own listing.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        proposed_raw = request.data.get('proposed_daily_rate')
+        proposed_dec = None
+        if proposed_raw not in (None, ''):
+            try:
+                proposed_dec = Decimal(str(proposed_raw)).quantize(Decimal('0.01'))
+                if proposed_dec < 1:
+                    raise ValueError()
+            except (InvalidOperation, ValueError):
+                return Response({'message': 'Enter a valid proposed daily rate (₹).'}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = ChatMessage.objects.create(
+            sender=request.user,
+            recipient=recipient,
+            device=device,
+            body=body[:2000],
+            proposed_daily_rate=proposed_dec,
+        )
+
+        Notification.objects.create(
+            user=recipient,
+            device=device,
+            title=f"New message from {request.user.name}" + (f" about {device.title}" if device else ''),
+            price_text=f"Offer ₹{int(round(float(proposed_dec))):,}/d" if proposed_dec else 'Chat',
+            status='New message',
+        )
+
+        return Response(_serialize_chat_msg(msg, request.user.user_id), status=status.HTTP_201_CREATED)

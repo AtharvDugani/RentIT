@@ -48,8 +48,8 @@
 
               <div id="profile-dropdown" class="profile-dropdown" hidden>
                 <div class="profile-dropdown__header">
-                  <span id="profile-name" class="profile-dropdown__name">Demo User</span>
-                  <span id="profile-email" class="profile-dropdown__email">demo.user@rentit.in</span>
+                  <span id="profile-name" class="profile-dropdown__name">Account</span>
+                  <span id="profile-email" class="profile-dropdown__email"></span>
                 </div>
                 <div class="profile-dropdown__divider"></div>
                 <button
@@ -74,7 +74,6 @@
           <a href="./cart.html" class="marketplace-nav__item">
             Cart <span class="nav-count-badge" id="nav-cart-badge" hidden>0</span>
           </a>
-          <a href="./account.html" class="marketplace-nav__item auth-only" hidden>My account</a>
           <a href="./list-device.html" class="marketplace-nav__item">Sell a device</a>
           <a href="./help.html" class="marketplace-nav__item">Help</a>
 
@@ -92,18 +91,33 @@
           <div class="page-body__inner">
             <div class="catalog-results__header" style="flex-wrap: wrap; gap: 12px">
               <div class="page-intro">
-                <p class="eyebrow">Side-by-side</p>
+                <p class="eyebrow">Category-matched side-by-side</p>
                 <h1 class="page-intro__title">Compare devices</h1>
                 <p class="page-intro__subtitle">
-                  Pick up to 3 devices to compare daily rental rates, specs, condition, and owner ratings.
+                  Compare up to 3 devices from the same category by specs, daily &amp; 15-day rates, condition, and age.
                 </p>
               </div>
-              <button type="button" id="compare-reset-btn" class="btn-outline-sm">
-                Reset comparison
+              <button type="button" id="compare-clear-btn" class="btn-outline-sm">
+                Clear comparison
               </button>
             </div>
 
             <div class="surface-card">
+              <div class="form-grid-2" style="align-items: end">
+                <div class="form-field">
+                  <label class="form-label" for="cmp-category-select">Category (same-category comparison only)</label>
+                  <select id="cmp-category-select" class="form-input">
+                    <option value="laptops">Laptops</option>
+                    <option value="projectors">Projectors</option>
+                    <option value="cameras">Cameras</option>
+                    <option value="gaming-consoles">Gaming consoles</option>
+                  </select>
+                </div>
+                <p class="body-muted-sm">
+                  Only devices inside the selected category can be compared together.
+                </p>
+              </div>
+
               <div class="compare-controls">
                 <div class="form-field">
                   <label class="form-label" for="cmp-slot-0">Device 1</label>
@@ -118,14 +132,25 @@
                   <select id="cmp-slot-2" class="form-input"></select>
                 </div>
               </div>
+
+              <div id="compare-notice" class="status-banner status-banner--warning" hidden></div>
             </div>
 
-            <div class="compare-table-wrap">
+            <div id="compare-empty" class="surface-card compare-empty" hidden>
+              <p class="eyebrow">No devices selected</p>
+              <h2 class="card-heading">Your comparison list is empty</h2>
+              <p class="body-muted">Pick a category above or browse devices to add compatible models.</p>
+              <a href="./products.html" class="btn-neon-sm">Browse devices</a>
+            </div>
+
+            <div id="compare-table-wrap" class="compare-table-wrap compare-table-wrap--desktop">
               <table class="compare-table">
                 <thead id="compare-thead"></thead>
                 <tbody id="compare-tbody"></tbody>
               </table>
             </div>
+
+            <div id="compare-mobile-cards" class="compare-mobile-cards"></div>
           </div>
         </section>
       </main>

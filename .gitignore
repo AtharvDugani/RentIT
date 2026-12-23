@@ -13,3 +13,6 @@ Backend/db.sqlite3
 
 # Uploaded user media
 Backend/media/
+# Uploaded user media & collected static files
+Backend/media/
+Backend/staticfiles/
