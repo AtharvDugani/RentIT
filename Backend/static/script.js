@@ -4158,3 +4158,263 @@ function initAccountPage() {
       `;
       return;
     }
+
+    const items = activityState[activeTab] || [];
+    if (items.length === 0) {
+      panelBody.innerHTML = `
+        <p class="body-muted">No items in ${escapeHtml((TAB_TITLES[activeTab] || 'account').toLowerCase())} yet.</p>
+        <div><a href="./products.html" class="btn-outline-sm">Browse devices</a></div>
+      `;
+      return;
+    }
+
+    panelBody.innerHTML =
+      items
+        .map(
+          (item, idx) => `
+          <div class="account-item-row">
+            <div>
+              <div class="account-item-row__title">${escapeHtml(item.name)}</div>
+              <div class="account-item-row__meta">
+                ${escapeHtml(item.status)} · ${escapeHtml(item.date)}
+                ${item.deposit > 0 ? ` · Deposit: ${escapeHtml(formatInr(item.deposit))}` : ''}
+                ${item.deposit_refunded > 0 ? ` · Refunded: ${escapeHtml(formatInr(item.deposit_refunded))}` : ''}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>${escapeHtml(item.price)}</strong>
+              ${activeTab === 'wishlist' && item.id ? `<button type="button" class="btn-neon-sm" data-wishlist-cart="${escapeHtml(item.id)}">+ Cart</button>` : ''}
+              ${activeTab === 'rentals' && (item.status_code === 'PENDING' || item.status_code === 'APPROVED') ? `<button type="button" class="btn-outline-sm" data-order-act="cancel" data-order-id="${item.order_id}">Cancel</button>` : ''}
+              ${(activeTab === 'rentals' && (item.status_code === 'APPROVED' || item.status_code === 'DISPATCHED')) ? `<button type="button" class="btn-neon-sm" data-order-act="deliver" data-order-id="${item.order_id}">Confirm delivery</button>` : ''}
+              ${(activeTab === 'rentals' && item.status_code === 'ACTIVE') || (activeTab === 'orders' && item.status_code === 'COMPLETED') ? `<button type="button" class="btn-outline-sm" data-order-return="${item.order_id}" data-order-type="${activeTab}">Request return</button>` : ''}
+              ${item.id ? `<a href="./device.html?id=${encodeURIComponent(item.id)}" class="btn-outline-sm">Details</a>` : ''}
+              ${activeTab === 'wishlist' || activeTab === 'notifications' ? `<button type="button" class="btn-outline-sm" data-remove-idx="${idx}" data-remove-id="${escapeHtml(item.id || '')}">Remove</button>` : ''}
+            </div>
+          </div>
+        `
+        )
+        .join('');
+  }
+
+  panelBody?.addEventListener('submit', async (e) => {
+    if (e.target.id === 'wallet-add-form') {
+      e.preventDefault();
+      const amtInput = document.getElementById('wallet-topup-amount');
+      const addErr = document.getElementById('wallet-add-err');
+      if (addErr) addErr.hidden = true;
+      const amount = Number(amtInput?.value || 0);
+      if (!Number.isFinite(amount) || amount < 100 || amount > 100000) {
+        if (addErr) {
+          addErr.textContent = 'Enter a valid amount between ₹100 and ₹1,00,000.';
+          addErr.hidden = false;
+        }
+        return;
+      }
+      if (!getApiBase()) {
+        if (addErr) {
+          addErr.textContent = 'Wallet payment checkout requires the Django backend server (http://127.0.0.1:8000).';
+          addErr.hidden = false;
+        }
+        return;
+      }
+      activeGatewayOrderId = null;
+      if (walletSummary) walletSummary.textContent = `Top-up amount: ${formatInr(amount)}. Choose your payment method below to complete verification.`;
+      if (walletErr) walletErr.hidden = true;
+      if (walletModal) {
+        walletModal.dataset.amount = String(amount);
+        walletModal.hidden = false;
+      }
+      return;
+    }
+
+    if (e.target.id === 'account-chat-reply-form') {
+      e.preventDefault();
+      const activeThread = chatThreads.find((t) => t.thread_id === activeThreadId) || chatThreads[0];
+      const inp = document.getElementById('account-chat-reply-input');
+      const errEl = document.getElementById('account-chat-err');
+      if (errEl) errEl.hidden = true;
+      const body = inp?.value.trim() || '';
+      if (!activeThread || !body) return;
+      try {
+        await apiRequest('/api/chat/send', {
+          method: 'POST',
+          body: JSON.stringify({
+            recipient_id: activeThread.peer_id,
+            device: activeThread.device_slug,
+            body,
+          }),
+        });
+        await refreshAccountData();
+        renderTab();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not send reply.';
+          errEl.hidden = false;
+        }
+      }
+      return;
+    }
+
+    if (e.target.id === 'profile-settings-form') {
+      e.preventDefault();
+      const name = document.getElementById('prof-name')?.value.trim() || '';
+      const phone = document.getElementById('prof-phone')?.value.trim() || '';
+      const address = document.getElementById('prof-address')?.value.trim() || '';
+      const st = document.getElementById('prof-status');
+      const er = document.getElementById('prof-error');
+      if (st) st.hidden = true;
+      if (er) er.hidden = true;
+      try {
+        if (getApiBase()) {
+          const res = await apiRequest('/api/auth/me', {
+            method: 'PATCH',
+            body: JSON.stringify({ name, phone, address }),
+          });
+          profileData = res.user || res;
+          saveSession(profileData.name, profileData.email, profileData.role, profileData.wallet_balance);
+          updateAuthNavigation();
+        } else {
+          saveSession(name, session.email, session.role);
+        }
+        if (st) {
+          st.textContent = 'Profile settings saved.';
+          st.hidden = false;
+        }
+      } catch (err) {
+        if (er) {
+          er.textContent = err.message || 'Could not save profile.';
+          er.hidden = false;
+        }
+      }
+    }
+  });
+
+  async function processWalletPayment(outcome) {
+    if (!walletModal || !getApiBase()) return;
+    const amount = Number(walletModal.dataset.amount || 0);
+    const method = walletMethodSel?.value || 'UPI';
+    if (walletErr) walletErr.hidden = true;
+    walletConfirmBtn.disabled = true;
+    walletFailBtn.disabled = true;
+    try {
+      const initRes = await apiRequest('/api/wallet/topup/initiate', {
+        method: 'POST',
+        body: JSON.stringify({ amount, payment_method: method }),
+      });
+      activeGatewayOrderId = initRes.gateway_order_id;
+      const confRes = await apiRequest('/api/wallet/topup/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ gateway_order_id: activeGatewayOrderId, outcome }),
+      });
+      walletModal.hidden = true;
+      await refreshAccountData();
+      updateAuthNavigation();
+      renderTab();
+      showSiteToast(confRes.message || 'Wallet updated.');
+    } catch (err) {
+      await refreshAccountData();
+      renderTab();
+      if (walletErr) {
+        walletErr.textContent = err.message || 'Payment verification failed.';
+        walletErr.hidden = false;
+      }
+    } finally {
+      walletConfirmBtn.disabled = false;
+      walletFailBtn.disabled = false;
+    }
+  }
+
+  walletConfirmBtn?.addEventListener('click', () => processWalletPayment('SUCCESS'));
+  walletFailBtn?.addEventListener('click', () => processWalletPayment('FAILED'));
+  walletCancelBtn?.addEventListener('click', () => {
+    if (walletModal) walletModal.hidden = true;
+  });
+
+  panelBody?.addEventListener('click', async (e) => {
+    const chatFilterBtn = e.target.closest('[data-chat-filter]');
+    if (chatFilterBtn) {
+      activeChatFilter = chatFilterBtn.dataset.chatFilter || 'all';
+      renderTab();
+      return;
+    }
+
+    const threadBtn = e.target.closest('[data-chat-thread]');
+    if (threadBtn) {
+      activeThreadId = threadBtn.dataset.chatThread;
+      const th = chatThreads.find((t) => t.thread_id === activeThreadId);
+      if (th && th.unread_count > 0 && getApiBase()) {
+        th.unread_count = 0;
+        apiRequest('/api/chat/read', {
+          method: 'POST',
+          body: JSON.stringify({ peer_id: th.peer_id, device_slug: th.device_slug }),
+        }).catch(() => null);
+      }
+      renderTab();
+      return;
+    }
+
+    const jump = e.target.closest('[data-jump-tab]');
+    if (jump) {
+      activeTab = jump.dataset.jumpTab;
+      renderTab();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-listing]');
+    if (delBtn) {
+      const id = delBtn.dataset.deleteListing;
+      const name = delBtn.dataset.listingName || id;
+      openConfirmModal(
+        'Delete listing?',
+        `Delete "${name}"? Its category will remain intact. Active bookings cannot be deleted.`,
+        async () => {
+          try {
+            if (getApiBase()) {
+              await apiRequest(`/api/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              await syncProductsFromBackend();
+              await refreshAccountData();
+            } else {
+              const cat = getProducts(true).filter((p) => p.id !== id);
+              safeStorageSet(PRODUCTS_KEY, cat);
+              activityState.listings = activityState.listings.filter((l) => l.id !== id);
+              safeStorageSet(ACCOUNT_KEY, activityState);
+            }
+            renderTab();
+            showSiteToast(`Deleted "${name}". Category remains available.`);
+          } catch (err) {
+            showSiteToast(err.message || 'Could not delete listing.');
+          }
+        }
+      );
+      return;
+    }
+
+    const ordBtn = e.target.closest('[data-order-act]');
+    if (ordBtn && getApiBase()) {
+      const orderId = ordBtn.dataset.orderId;
+      const action = ordBtn.dataset.orderAct;
+      try {
+        await apiRequest(`/api/orders/${orderId}/${action}`, { method: 'POST', body: '{}' });
+        await refreshAccountData();
+        renderTab();
+        showSiteToast(`Order #${orderId} updated (${action}).`);
+      } catch (err) {
+        showSiteToast(err.message || 'Action failed.');
+      }
+      return;
+    }
+
+    const retBtn = e.target.closest('[data-order-return]');
+    if (retBtn && getApiBase()) {
+      const orderId = retBtn.dataset.orderReturn;
+      const reason =
+        retBtn.dataset.orderType === 'orders'
+          ? 'Product not as described — return requested'
+          : 'Rental period complete — returning device';
+      try {
+        await apiRequest(`/api/orders/${orderId}/request-return`, {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        });
+        await refreshAccountData();
+        renderTab();
