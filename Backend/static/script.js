@@ -3638,3 +3638,263 @@ function initOffersPage() {
       const individualDevices = devices.reduce((sum, d) => sum + calculateRentalQuote(d, days).rentalCharge, 0);
       const accessoriesTotal = b.accessories.reduce((sum, a) => sum + Math.round(a.dailyRate * days * 0.75), 0);
       const individualTotal = individualDevices + accessoriesTotal;
+      const discountAmount = Math.round(individualTotal * (b.discountPercent / 100));
+      return {
+        ...b,
+        days,
+        devices,
+        individualTotal,
+        discountAmount,
+        bundleTotal: Math.max(0, individualTotal - discountAmount),
+        securityDeposit: devices.reduce((sum, d) => sum + d.securityDeposit, 0),
+      };
+    });
+  }
+
+  async function loadAndRenderBundles() {
+    const days = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Number(slider?.value) || DEFAULT_MIN_DAYS));
+    if (daysLabel) daysLabel.textContent = `${days} days`;
+
+    if (getApiBase()) {
+      try {
+        const res = await apiRequest(`/api/bundles?days=${days}`, { method: 'GET' });
+        if (Array.isArray(res) && res.length > 0) {
+          activeBundles = res;
+        } else {
+          activeBundles = computeLocalBundles(days);
+        }
+      } catch {
+        activeBundles = computeLocalBundles(days);
+      }
+    } else {
+      activeBundles = computeLocalBundles(days);
+    }
+
+    grid.innerHTML = activeBundles
+      .map((bundle) => {
+        const primary = bundle.devices[0];
+        return `
+          <article class="bundle-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span class="pill-badge">${escapeHtml(bundle.intendedUse)} · Save ${escapeHtml(bundle.discountPercent)}%</span>
+              <span class="body-muted-sm">Save ${escapeHtml(formatInr(bundle.discountAmount))}</span>
+            </div>
+            <h3 class="product-card__title">${escapeHtml(bundle.title)}</h3>
+            <p class="body-muted-sm">${escapeHtml(bundle.description)}</p>
+            <div class="bundle-items-list">
+              ${bundle.devices
+                .map(
+                  (d) => `<div class="kv-row"><span><strong>${escapeHtml(d.name)}</strong></span><span>${escapeHtml(formatInr(calculateRentalQuote(d, days).rentalCharge))}</span></div>`
+                )
+                .join('')}
+              ${(bundle.accessories || [])
+                .map(
+                  (a) => `<div class="kv-row"><span>+ ${escapeHtml(a.name)}</span><span>${escapeHtml(formatInr(Math.round(a.dailyRate * days * 0.75)))}</span></div>`
+                )
+                .join('')}
+            </div>
+            <div class="kv-row">
+              <span>${days}-day bundle rate</span>
+              <span><s style="color:#657b6f;margin-right:6px">${escapeHtml(formatInr(bundle.individualTotal))}</s><strong>${escapeHtml(formatInr(bundle.bundleTotal))}</strong></span>
+            </div>
+            <div class="btn-row-equal">
+              <button type="button" class="btn-outline-sm btn-outline-sm--full" data-bundle-view="${escapeHtml(bundle.id)}">
+                View contents
+              </button>
+              ${
+                primary
+                  ? `<a href="./device.html?id=${encodeURIComponent(primary.id)}" class="btn-outline-sm btn-outline-sm--full">Device only</a>`
+                  : ''
+              }
+            </div>
+            <button type="button" class="btn-neon-full" data-bundle-id="${escapeHtml(bundle.id)}">
+              Add bundle (${days} days) to cart
+            </button>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  function addBundleToCart(bundle) {
+    if (!bundle) return;
+    const days = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Number(slider?.value) || DEFAULT_MIN_DAYS));
+    (bundle.devices || []).forEach((d) => addToCart(d.id, 'rent', days, { bundleTitle: bundle.title }));
+    showSiteToast(`Added "${bundle.title}" (${days}d) to cart.`);
+  }
+
+  slider?.addEventListener('change', loadAndRenderBundles);
+  slider?.addEventListener('input', () => {
+    if (daysLabel) daysLabel.textContent = `${slider.value} days`;
+  });
+
+  grid.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('[data-bundle-view]');
+    if (viewBtn) {
+      const b = activeBundles.find((x) => x.id === viewBtn.dataset.bundleView);
+      if (!b || !modal) return;
+      modalBundleRef = b;
+      if (modalUse) modalUse.textContent = `${b.intendedUse} · ${b.categoryLabel}`;
+      if (modalTitle) modalTitle.textContent = b.title;
+      if (modalBody) {
+        modalBody.innerHTML =
+          `<p class="body-muted-sm">${escapeHtml(b.description)}</p>` +
+          b.devices.map((d) => `<div class="kv-row"><strong>${escapeHtml(d.name)}</strong><span>Deposit ${escapeHtml(formatInr(d.securityDeposit))}</span></div>`).join('') +
+          (b.accessories || []).map((a) => `<div class="kv-row"><span>${escapeHtml(a.name)}</span><span>Compatible accessory</span></div>`).join('') +
+          `<div class="section-divider"></div><div class="kv-row"><strong>Bundle total (${b.days}d)</strong><strong>${escapeHtml(formatInr(b.bundleTotal))}</strong></div>`;
+      }
+      modal.hidden = false;
+      return;
+    }
+
+    const addBtn = e.target.closest('[data-bundle-id]');
+    if (addBtn) {
+      const b = activeBundles.find((x) => x.id === addBtn.dataset.bundleId);
+      addBundleToCart(b);
+    }
+  });
+
+  modalClose?.addEventListener('click', () => {
+    if (modal) modal.hidden = true;
+  });
+  modalAdd?.addEventListener('click', () => {
+    addBundleToCart(modalBundleRef);
+    if (modal) modal.hidden = true;
+  });
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.hidden = true;
+  });
+
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.copyCode || '';
+      try {
+        await navigator.clipboard?.writeText(code);
+      } catch {
+        // Fallback toast
+      }
+      showSiteToast(`Promo code ${code} copied`);
+    });
+  });
+
+  loadAndRenderBundles();
+}
+
+// 10. Account Workspace (Dashboard, Rentals Lifecycle, Listings Delete/Requests, Wishlist, Verified Wallet, Profile)
+function initAccountPage() {
+  const signedInWrap = document.getElementById('account-signed-in');
+  const guestCard = document.getElementById('account-guest-card');
+  if (!signedInWrap || !guestCard) return;
+
+  const session = getSession();
+  if (!session) {
+    guestCard.hidden = false;
+    return;
+  }
+
+  signedInWrap.hidden = false;
+  const params = new URLSearchParams(window.location.search);
+  const validTabs = new Set(['dashboard', 'rentals', 'orders', 'listings', 'wishlist', 'wallet', 'messages', 'notifications', 'profile']);
+  let activeTab = validTabs.has(params.get('tab')) ? params.get('tab') : 'dashboard';
+
+  const TAB_TITLES = {
+    dashboard: 'Account dashboard',
+    rentals: 'My rentals',
+    orders: 'My purchase orders',
+    listings: 'My listings & incoming requests',
+    wishlist: 'Saved wishlist',
+    wallet: 'RentIT Wallet & payment history',
+    messages: 'Messages & Chat',
+    notifications: 'Notifications',
+    profile: 'Profile settings',
+  };
+
+  const tabBtns = document.querySelectorAll('[data-account-tab]');
+  const panelTitle = document.getElementById('account-panel-title');
+  const panelBody = document.getElementById('account-panel-body');
+
+  // Wallet Checkout Modal Elements
+  const walletModal = document.getElementById('wallet-checkout-modal');
+  const walletSummary = document.getElementById('wallet-checkout-summary');
+  const walletMethodSel = document.getElementById('wallet-method-select');
+  const walletErr = document.getElementById('wallet-checkout-error');
+  const walletConfirmBtn = document.getElementById('wallet-pay-confirm-btn');
+  const walletFailBtn = document.getElementById('wallet-pay-fail-btn');
+  const walletCancelBtn = document.getElementById('wallet-pay-cancel-btn');
+
+  // Confirmation Modal Elements
+  const confirmModal = document.getElementById('account-confirm-modal');
+  const confirmTitle = document.getElementById('acc-confirm-title');
+  const confirmDesc = document.getElementById('acc-confirm-desc');
+  const confirmOk = document.getElementById('acc-confirm-ok');
+  const confirmCancel = document.getElementById('acc-confirm-cancel');
+  let pendingConfirmFn = null;
+
+  let activityState = getAccountActivity();
+  let walletData = {
+    wallet_balance: Number(safeJsonParse(safeStorageGet(WALLET_KEY), null)?.balance || 0),
+    policy_note: 'Wallet balance can be used for rentals and security deposits. Non-withdrawable.',
+    transactions: [],
+  };
+  let profileData = { ...session, phone: '', address: '' };
+  let activeGatewayOrderId = null;
+
+  function openConfirmModal(title, desc, fn) {
+    pendingConfirmFn = fn;
+    if (confirmTitle) confirmTitle.textContent = title;
+    if (confirmDesc) confirmDesc.textContent = desc;
+    if (confirmModal) confirmModal.hidden = false;
+  }
+
+  confirmCancel?.addEventListener('click', () => {
+    if (confirmModal) confirmModal.hidden = true;
+    pendingConfirmFn = null;
+  });
+  confirmOk?.addEventListener('click', async () => {
+    if (typeof pendingConfirmFn === 'function') {
+      confirmOk.disabled = true;
+      try {
+        await pendingConfirmFn();
+      } finally {
+        confirmOk.disabled = false;
+      }
+    }
+    if (confirmModal) confirmModal.hidden = true;
+    pendingConfirmFn = null;
+  });
+
+  let chatThreads = [];
+  let activeThreadId = null;
+  let activeChatFilter = 'all';
+
+  async function refreshAccountData() {
+    if (!getApiBase()) return;
+    try {
+      const [meRes, actRes, walRes, chatRes] = await Promise.all([
+        apiRequest('/api/auth/me', { method: 'GET' }),
+        apiRequest('/api/account/activity', { method: 'GET' }),
+        apiRequest('/api/wallet', { method: 'GET' }).catch(() => null),
+        apiRequest('/api/chat/threads', { method: 'GET' }).catch(() => null),
+      ]);
+      if (meRes) {
+        const u = meRes.user || meRes;
+        profileData = { ...profileData, ...u };
+        saveSession(u.name, u.email, u.role, u.wallet_balance);
+      }
+      if (actRes) activityState = actRes;
+      if (walRes) walletData = walRes;
+      if (chatRes && Array.isArray(chatRes.threads)) {
+        chatThreads = chatRes.threads;
+        if (!activeThreadId && chatThreads.length > 0) activeThreadId = chatThreads[0].thread_id;
+      }
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearSession();
+        updateAuthNavigation();
+        signedInWrap.hidden = true;
+        guestCard.hidden = false;
+      }
+    }
+  }
+
+  function renderTab() {
