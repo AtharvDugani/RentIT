@@ -821,6 +821,38 @@ button:disabled {
     padding: 12px 48px;
   }
 
+  .profile-menu-wrap {
+    display: none;
+  }
+
+  .mobile-drawer__top-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 6px;
+  }
+
+  .mobile-drawer__circle-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #263a30;
+    border: 1px solid #52685b;
+    color: #eef3ed;
+    text-decoration: none;
+  }
+
+  .mobile-drawer__circle-btn:hover {
+    border-color: var(--accent-neon);
+    color: var(--accent-neon);
+  }
+
   .marketplace-nav__inner {
     padding-left: 48px;
     padding-right: 48px;
@@ -861,6 +893,38 @@ button:disabled {
 @media (max-width: 1024px) {
   .site-header__inner {
     padding: 14px 24px;
+  }
+
+  .profile-menu-wrap {
+    display: none;
+  }
+
+  .mobile-drawer__top-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 6px;
+  }
+
+  .mobile-drawer__circle-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #263a30;
+    border: 1px solid #52685b;
+    color: #eef3ed;
+    text-decoration: none;
+  }
+
+  .mobile-drawer__circle-btn:hover {
+    border-color: var(--accent-neon);
+    color: var(--accent-neon);
   }
 
   .marketplace-nav__inner {
@@ -2291,6 +2355,38 @@ button:disabled {
 
   .header-cta__arrow-box {
     display: none;
+  }
+
+  .profile-menu-wrap {
+    display: none;
+  }
+
+  .mobile-drawer__top-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 6px;
+  }
+
+  .mobile-drawer__circle-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #263a30;
+    border: 1px solid #52685b;
+    color: #eef3ed;
+    text-decoration: none;
+  }
+
+  .mobile-drawer__circle-btn:hover {
+    border-color: var(--accent-neon);
+    color: var(--accent-neon);
   }
 
   .marketplace-nav__inner {

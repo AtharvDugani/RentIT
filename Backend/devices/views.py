@@ -373,7 +373,7 @@ class DeviceListCreateAPIView(APIView):
             'price-desc': ('-rental_price', 'device_id'),
             'name-asc': ('title', 'device_id'),
         }
-        devices = devices.order_by(*sort_map.get(sort, ('device_id',)))
+        devices = devices.order_by(*sort_map.get(sort, ('-device_id',)))
 
         serializer = DeviceSerializer(devices, many=True)
         return Response(serializer.data)
@@ -427,7 +427,7 @@ class ProductListCreateAPIView(APIView):
 
     def get(self, request):
         include_hidden = request.query_params.get('includeHidden') == 'true' and is_admin_user(request.user)
-        qs = Device.objects.select_related('category', 'owner').exclude(status='DELETED').order_by('device_id')
+        qs = Device.objects.select_related('category', 'owner').exclude(status='DELETED').order_by('-device_id')
         if not include_hidden:
             qs = qs.filter(status='ACTIVE')
             data = [_product_to_frontend_dict(d) for d in qs]

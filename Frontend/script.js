@@ -1207,6 +1207,19 @@ function renderMobileDrawerLinks(drawer) {
       ];
 
   drawer.innerHTML = '';
+
+  const topActions = document.createElement('div');
+  topActions.className = 'mobile-drawer__top-actions';
+  topActions.innerHTML = `
+    <a href="./account.html?tab=messages" class="mobile-drawer__circle-btn" aria-label="Chats" title="Chats">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+    </a>
+    <a href="${session ? './account.html?tab=profile' : './login.html'}" class="mobile-drawer__circle-btn" aria-label="${session ? 'Profile' : 'Sign in'}" title="${session ? 'Profile' : 'Sign in'}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    </a>
+  `;
+  drawer.appendChild(topActions);
+
   [...publicLinks, ...authLinks].forEach(([href, label]) => {
     const a = document.createElement('a');
     a.href = href;
@@ -2248,6 +2261,27 @@ function initDevicePage() {
 
   let bookingInFlight = false;
 
+  const ownSession = getSession();
+  const isOwnDevice = Boolean(
+    ownSession && currentProduct && currentProduct.ownerId && Number(ownSession.user_id) === Number(currentProduct.ownerId)
+  );
+  if (isOwnDevice) {
+    ['buy-now-btn', 'add-to-cart-btn', 'request-rental-btn', 'negotiate-btn'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    const ownChatBtn = document.getElementById('chat-owner-btn');
+    if (ownChatBtn) {
+      ownChatBtn.textContent = 'View incoming chats';
+      ownChatBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.location.href = './account.html?tab=messages';
+      }, true);
+    }
+    showMsg('This is your own listing. Manage edits or incoming requests from My listings / Chats.', false, false);
+  }
+
   document.getElementById('buy-now-btn')?.addEventListener('click', async () => {
     if (!currentProduct || bookingInFlight) return;
     if (getApiBase()) {
@@ -2397,6 +2431,8 @@ if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
     else chatMsgInp?.focus();
   }
 
+  let activeDeviceThread = null;
+
   async function loadDeviceChatHistory() {
     if (!chatHistory || !currentProduct) return;
     if (!getSession() || !getApiBase()) {
@@ -2406,6 +2442,7 @@ if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
     try {
       const res = await apiRequest('/api/chat/threads', { method: 'GET' });
       const thread = (res?.threads || []).find((t) => t.device_slug === currentProduct.id);
+      activeDeviceThread = thread || null;
       if (!thread || !thread.messages.length) {
         chatHistory.innerHTML = '<p class="body-muted-sm">No messages yet. Ask about specs, pickup, or offer a rate.</p>';
         return;
@@ -2461,6 +2498,7 @@ if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
         body: JSON.stringify({
           device: currentProduct.id,
           body,
+          ...(activeDeviceThread?.peer_id ? { recipient_id: activeDeviceThread.peer_id } : {}),
           ...(offer ? { proposed_daily_rate: Number(offer) } : {}),
         }),
       });
