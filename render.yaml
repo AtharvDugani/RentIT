@@ -23,6 +23,10 @@ services:
         value: "https://vanshnt.github.io"
       - key: CROSS_SITE_COOKIES
         value: "False"
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: CLOUDINARY_UPLOAD_FOLDER
+        value: "rentit/devices"
 
 databases:
   - name: rentit-db

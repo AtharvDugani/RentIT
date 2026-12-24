@@ -1,7 +1,8 @@
 import io
 from decimal import Decimal
+from unittest.mock import patch
 from PIL import Image
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -192,3 +193,48 @@ class MarketplaceBackendTests(TestCase):
         for b in bundles:
             self.assertLess(b['bundleTotal'], b['individualTotal'])
             self.assertGreater(b['discountPercent'], 0)
+
+    @override_settings(
+        CLOUDINARY_ENABLED=True,
+        CLOUDINARY_URL='cloudinary://key123:secret456@rentit-demo',
+        CLOUDINARY_UPLOAD_FOLDER='rentit/devices',
+    )
+    @patch('cloudinary.uploader.upload')
+    def test_cloudinary_image_upload_returns_https_urls_and_prevalidates(self, mock_upload):
+        mock_upload.side_effect = [
+            {'secure_url': 'https://res.cloudinary.com/rentit-demo/image/upload/v1/rentit/devices/a.png'},
+            {'secure_url': 'https://res.cloudinary.com/rentit-demo/image/upload/v1/rentit/devices/b.png'},
+            {'secure_url': 'https://res.cloudinary.com/rentit-demo/image/upload/v1/rentit/devices/c.png'},
+        ]
+        res = self.client.post(
+            '/api/uploads/device-images/',
+            {'images': [self._make_png_file('front.png'), self._make_png_file('back.png'), self._make_png_file('side.png')]},
+            format='multipart',
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertEqual(data['storage'], 'cloudinary')
+        self.assertEqual(len(data['urls']), 3)
+        self.assertTrue(all(u.startswith('https://res.cloudinary.com/') for u in data['urls']))
+        self.assertEqual(mock_upload.call_count, 3)
+
+        # Invalid file in batch must reject before any Cloudinary upload call
+        mock_upload.reset_mock()
+        bad_buf = io.BytesIO(b'not-an-image')
+        bad_buf.name = 'bad.png'
+        bad_res = self.client.post(
+            '/api/uploads/device-images/',
+            {'images': [self._make_png_file('ok.png'), bad_buf]},
+            format='multipart',
+        )
+        self.assertEqual(bad_res.status_code, 400)
+        self.assertEqual(mock_upload.call_count, 0)
+
+        # Cloudinary upload error returns clean 502 error
+        mock_upload.side_effect = RuntimeError('network error')
+        err_res = self.client.post(
+            '/api/uploads/device-images/',
+            {'images': [self._make_png_file('front.png')]},
+            format='multipart',
+        )
+        self.assertEqual(err_res.status_code, 502)

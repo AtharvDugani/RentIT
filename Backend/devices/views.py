@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 import uuid
 from PIL import Image, UnidentifiedImageError
 from django.conf import settings
@@ -493,6 +494,52 @@ class ProductDetailAPIView(APIView):
         return Response({'message': msg}, status=code)
 
 
+def _validate_uploaded_images(files):
+    validated = []
+    for f in files:
+        if f.size > MAX_IMAGE_UPLOAD_BYTES:
+            return None, f'"{f.name}" exceeds the 5 MB image limit.'
+        try:
+            f.seek(0)
+            with Image.open(f) as img:
+                fmt = (img.format or '').upper()
+                img.verify()
+        except (UnidentifiedImageError, OSError, ValueError):
+            return None, f'"{f.name}" is not a valid image file.'
+
+        if fmt not in ALLOWED_IMAGE_FORMATS:
+            return None, f'"{f.name}" must be JPG, PNG, or WEBP.'
+
+        f.seek(0)
+        validated.append((f, ALLOWED_IMAGE_FORMATS[fmt]))
+    return validated, None
+
+
+def _configure_cloudinary():
+    import cloudinary
+
+    raw_url = (getattr(settings, 'CLOUDINARY_URL', '') or '').strip()
+    cloud_name = (getattr(settings, 'CLOUDINARY_CLOUD_NAME', '') or '').strip()
+    api_key = (getattr(settings, 'CLOUDINARY_API_KEY', '') or '').strip()
+    api_secret = (getattr(settings, 'CLOUDINARY_API_SECRET', '') or '').strip()
+
+    if raw_url:
+        parsed = urlparse(raw_url)
+        cloud_name = parsed.hostname or cloud_name
+        api_key = unquote(parsed.username or '') or api_key
+        api_secret = unquote(parsed.password or '') or api_secret
+
+    if not (cloud_name and api_key and api_secret):
+        raise ValueError('Incomplete Cloudinary credentials.')
+
+    cloudinary.config(
+        cloud_name=cloud_name,
+        api_key=api_key,
+        api_secret=api_secret,
+        secure=True,
+    )
+
+
 class DeviceImageUploadAPIView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
@@ -510,34 +557,41 @@ class DeviceImageUploadAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        validated, err_msg = _validate_uploaded_images(files)
+        if err_msg:
+            return Response({'message': err_msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        saved_urls = []
+        if getattr(settings, 'CLOUDINARY_ENABLED', False):
+            import cloudinary.uploader
+
+            try:
+                _configure_cloudinary()
+                folder = getattr(settings, 'CLOUDINARY_UPLOAD_FOLDER', 'rentit/devices')
+                for f, _ext in validated:
+                    f.seek(0)
+                    result = cloudinary.uploader.upload(
+                        f,
+                        folder=folder,
+                        public_id=uuid.uuid4().hex,
+                        resource_type='image',
+                        overwrite=False,
+                        unique_filename=True,
+                    )
+                    secure_url = (result.get('secure_url') or result.get('url') or '').strip()
+                    if not secure_url:
+                        raise RuntimeError('Cloudinary did not return an image URL.')
+                    saved_urls.append(secure_url)
+            except Exception:
+                return Response(
+                    {'message': 'Failed to upload product photos to cloud storage. Check Cloudinary settings.'},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+            return Response({'urls': saved_urls, 'storage': 'cloudinary'}, status=status.HTTP_201_CREATED)
+
         upload_dir = Path(settings.MEDIA_ROOT) / 'devices'
         upload_dir.mkdir(parents=True, exist_ok=True)
-        saved_urls = []
-
-        for f in files:
-            if f.size > MAX_IMAGE_UPLOAD_BYTES:
-                return Response(
-                    {'message': f'"{f.name}" exceeds the 5 MB image limit.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            try:
-                f.seek(0)
-                with Image.open(f) as img:
-                    fmt = (img.format or '').upper()
-                    img.verify()
-            except (UnidentifiedImageError, OSError, ValueError):
-                return Response(
-                    {'message': f'"{f.name}" is not a valid image file.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if fmt not in ALLOWED_IMAGE_FORMATS:
-                return Response(
-                    {'message': f'"{f.name}" must be JPG, PNG, or WEBP.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            ext = ALLOWED_IMAGE_FORMATS[fmt]
+        for f, ext in validated:
             filename = f"{uuid.uuid4().hex}.{ext}"
             dest = upload_dir / filename
             f.seek(0)
@@ -546,7 +600,7 @@ class DeviceImageUploadAPIView(APIView):
                     out.write(chunk)
             saved_urls.append(f"{settings.MEDIA_URL}devices/{filename}")
 
-        return Response({'urls': saved_urls}, status=status.HTTP_201_CREATED)
+        return Response({'urls': saved_urls, 'storage': 'local'}, status=status.HTTP_201_CREATED)
 
 
 class CompareDevicesAPIView(APIView):
