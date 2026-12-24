@@ -6,7 +6,9 @@ from .views import (
     AdminUsersAPIView,
     AuthLoginAPIView,
     AuthLogoutAPIView,
+    ChatAcceptOfferAPIView,
     ChatMarkReadAPIView,
+    ChatPlaceOrderAPIView,
     ChatSendAPIView,
     ChatThreadsAPIView,
     DemoLoginAPIView,
@@ -48,4 +50,8 @@ urlpatterns = [
     path('chat/send/', ChatSendAPIView.as_view(), name='chat-send-slash'),
     path('chat/read', ChatMarkReadAPIView.as_view(), name='chat-read'),
     path('chat/read/', ChatMarkReadAPIView.as_view(), name='chat-read-slash'),
+    path('chat/accept', ChatAcceptOfferAPIView.as_view(), name='chat-accept'),
+    path('chat/accept/', ChatAcceptOfferAPIView.as_view(), name='chat-accept-slash'),
+    path('chat/place-order', ChatPlaceOrderAPIView.as_view(), name='chat-place-order'),
+    path('chat/place-order/', ChatPlaceOrderAPIView.as_view(), name='chat-place-order-slash'),
 ]

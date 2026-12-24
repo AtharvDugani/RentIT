@@ -1250,11 +1250,19 @@ function updateAuthNavigation() {
   if (navInner) {
     navInner.querySelectorAll('[data-dynamic-auth-nav], a[href="./account.html"]').forEach((el) => el.remove());
     const searchEl = navInner.querySelector('.marketplace-nav__item--search');
-    const isWalletPage =
-      window.location.pathname.endsWith('account.html') &&
-      new URLSearchParams(window.location.search).get('tab') === 'wallet';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const isWalletPage = window.location.pathname.endsWith('account.html') && tabParam === 'wallet';
+    const isChatsPage = window.location.pathname.endsWith('account.html') && tabParam === 'messages';
 
     if (session) {
+      const chatsLink = document.createElement('a');
+      chatsLink.href = './account.html?tab=messages';
+      chatsLink.className = `marketplace-nav__item${isChatsPage ? ' marketplace-nav__item--active' : ''}`;
+      chatsLink.setAttribute('data-dynamic-auth-nav', '1');
+      chatsLink.textContent = 'Chats';
+      if (searchEl) navInner.insertBefore(chatsLink, searchEl);
+      else navInner.appendChild(chatsLink);
+
       const a = document.createElement('a');
       a.href = './account.html?tab=wallet';
       a.className = `marketplace-nav__item${isWalletPage ? ' marketplace-nav__item--active' : ''}`;
@@ -2294,6 +2302,66 @@ function initDevicePage() {
   const chatMsgInp = document.getElementById('device-chat-input');
   const chatErr = document.getElementById('device-chat-error');
 
+function renderChatOfferControls(m, isOwnerPerspective) {
+  if (!m || !m.proposed_daily_rate) return '';
+  const rate = escapeHtml(formatInr(m.proposed_daily_rate));
+  if (m.offer_status === 'PENDING' && !m.is_mine && isOwnerPerspective) {
+    return `<div style="margin-top:6px"><button type="button" class="btn-neon-sm" data-accept-offer="${m.message_id}">Accept offer (${rate}/d)</button></div>`;
+  }
+  if (m.offer_status === 'ACCEPTED' && !isOwnerPerspective) {
+    return `<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="best-price-tag">Accepted ✓</span><button type="button" class="btn-neon-sm" data-place-offer-order="${m.message_id}">Place order (${rate}/d)</button></div>`;
+  }
+  if (m.offer_status === 'ACCEPTED') {
+    return `<div style="margin-top:4px"><span class="best-price-tag">Accepted ✓</span></div>`;
+  }
+  if (m.offer_status === 'CONVERTED') {
+    return `<div style="margin-top:4px"><span class="best-price-tag">Order #${escapeHtml(String(m.accepted_order_id || ''))} placed ✓</span></div>`;
+  }
+  return '';
+}
+
+if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
+  window.__rentitOfferBound = true;
+  document.addEventListener('click', async (e) => {
+    const acceptBtn = e.target.closest('[data-accept-offer]');
+    if (acceptBtn) {
+      const msgId = Number(acceptBtn.dataset.acceptOffer);
+      if (!msgId) return;
+      acceptBtn.disabled = true;
+      try {
+        await apiRequest('/api/chat/accept', {
+          method: 'POST',
+          body: JSON.stringify({ message_id: msgId }),
+        });
+        showSiteToast('Offer accepted! The renter can now place the order.');
+        window.location.reload();
+      } catch (err) {
+        acceptBtn.disabled = false;
+        showSiteToast(err.message || 'Could not accept offer.');
+      }
+      return;
+    }
+
+    const orderBtn = e.target.closest('[data-place-offer-order]');
+    if (orderBtn) {
+      const msgId = Number(orderBtn.dataset.placeOfferOrder);
+      if (!msgId) return;
+      orderBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/chat/place-order', {
+          method: 'POST',
+          body: JSON.stringify({ message_id: msgId, duration_days: 15 }),
+        });
+        showSiteToast(res.message || 'Order placed at agreed price!');
+        window.location.href = './account.html?tab=rentals';
+      } catch (err) {
+        orderBtn.disabled = false;
+        showSiteToast(err.message || 'Could not place order.');
+      }
+    }
+  });
+}
+
   function openOwnerChat(negotiateMode = false) {
     if (!currentProduct) return;
     if (!getSession()) {
@@ -2348,6 +2416,7 @@ function initDevicePage() {
           <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
             <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
             <div>${escapeHtml(m.body)}</div>
+            ${renderChatOfferControls(m, thread.perspective === 'owner')}
           </div>
         `
         )
@@ -4143,6 +4212,7 @@ function initAccountPage() {
                   <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
                     <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
                     <div>${escapeHtml(m.body)}</div>
+                    ${renderChatOfferControls(m, activeThread.perspective === 'owner')}
                   </div>
                 `
                 )
