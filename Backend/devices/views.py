@@ -148,6 +148,7 @@ def _product_to_frontend_dict(device):
         'shortSpec': device.description,
         'owner': device.owner_display or device.owner.name,
         'ownerId': device.owner_id,
+        'ownerEmail': device.owner.email,
         'rating': device.owner_rating or '★ 5.0 (1)',
         'location': device.location or device.owner.address or 'India',
         'image': image,

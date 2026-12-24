@@ -2263,7 +2263,12 @@ function initDevicePage() {
 
   const ownSession = getSession();
   const isOwnDevice = Boolean(
-    ownSession && currentProduct && currentProduct.ownerId && Number(ownSession.user_id) === Number(currentProduct.ownerId)
+    ownSession &&
+      currentProduct &&
+      ((currentProduct.ownerEmail &&
+        ownSession.email &&
+        ownSession.email.toLowerCase() === String(currentProduct.ownerEmail).toLowerCase()) ||
+        (currentProduct.ownerId && ownSession.user_id && Number(ownSession.user_id) === Number(currentProduct.ownerId)))
   );
   if (isOwnDevice) {
     ['buy-now-btn', 'add-to-cart-btn', 'request-rental-btn', 'negotiate-btn'].forEach((id) => {
