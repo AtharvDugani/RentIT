@@ -2295,11 +2295,17 @@ button:disabled {
 
   .marketplace-nav__inner {
     padding: 6px 16px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
   }
 
   .marketplace-nav__item--search {
+    order: -1;
     width: auto;
-    min-width: 130px;
+    min-width: 135px;
+    margin-left: 0;
+    flex-shrink: 0;
   }
 
   .search-bar-row {

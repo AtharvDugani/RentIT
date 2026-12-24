@@ -154,6 +154,8 @@ class ChatMessage(models.Model):
     )
     body = models.TextField()
     proposed_daily_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    offer_status = models.CharField(max_length=20, default='NONE')
+    accepted_order_id = models.IntegerField(null=True, blank=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

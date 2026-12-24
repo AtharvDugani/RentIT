@@ -450,6 +450,8 @@ def _serialize_chat_msg(msg, viewer_id):
         'device_title': msg.device.title if msg.device else '',
         'body': msg.body,
         'proposed_daily_rate': float(msg.proposed_daily_rate) if msg.proposed_daily_rate is not None else None,
+        'offer_status': msg.offer_status,
+        'accepted_order_id': msg.accepted_order_id,
         'is_mine': msg.sender_id == viewer_id,
         'is_read': msg.is_read,
         'created_at': msg.created_at.isoformat(),
@@ -553,6 +555,7 @@ class ChatSendAPIView(APIView):
             device=device,
             body=body[:2000],
             proposed_daily_rate=proposed_dec,
+            offer_status='PENDING' if proposed_dec is not None else 'NONE',
         )
 
         Notification.objects.create(
@@ -564,3 +567,128 @@ class ChatSendAPIView(APIView):
         )
 
         return Response(_serialize_chat_msg(msg, request.user.user_id), status=status.HTTP_201_CREATED)
+
+
+class ChatAcceptOfferAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        message_id = request.data.get('message_id')
+        if not message_id:
+            return Response({'message': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = get_object_or_404(
+            ChatMessage.objects.select_related('sender', 'recipient', 'device'),
+            pk=message_id,
+        )
+        if msg.proposed_daily_rate is None:
+            return Response({'message': 'This message does not contain a price offer.'}, status=status.HTTP_400_BAD_REQUEST)
+        if msg.offer_status != 'PENDING':
+            return Response({'message': f'This offer is already {msg.offer_status.lower()}.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        is_owner = bool(msg.device and msg.device.owner_id == request.user.user_id)
+        if not (is_owner or msg.recipient_id == request.user.user_id) or msg.sender_id == request.user.user_id:
+            return Response({'message': 'Only the seller can accept this price offer.'}, status=status.HTTP_403_FORBIDDEN)
+
+        msg.offer_status = 'ACCEPTED'
+        msg.save(update_fields=['offer_status'])
+
+        rate_text = f"₹{int(round(float(msg.proposed_daily_rate))):,}/day"
+        ChatMessage.objects.create(
+            sender=request.user,
+            recipient=msg.sender,
+            device=msg.device,
+            body=f"Accepted your offer of {rate_text}. You can now place your order directly from chat!",
+            offer_status='NONE',
+        )
+        Notification.objects.create(
+            user=msg.sender,
+            device=msg.device,
+            title=f"Offer accepted for {msg.device.title if msg.device else 'your request'}",
+            price_text=rate_text,
+            status='Offer accepted',
+        )
+        return Response(_serialize_chat_msg(msg, request.user.user_id), status=status.HTTP_200_OK)
+
+
+class ChatPlaceOrderAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from datetime import timedelta
+        from django.conf import settings
+        from django.utils import timezone
+        from orders.models import Order
+
+        message_id = request.data.get('message_id')
+        if not message_id:
+            return Response({'message': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = get_object_or_404(
+            ChatMessage.objects.select_related('sender', 'recipient', 'device'),
+            pk=message_id,
+        )
+        if msg.offer_status != 'ACCEPTED' or msg.proposed_daily_rate is None:
+            return Response({'message': 'Only an accepted price offer can be converted to an order.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        device = msg.device
+        if not device or device.status != 'ACTIVE':
+            return Response({'message': 'This device is no longer available.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if request.user.user_id not in (msg.sender_id, msg.recipient_id) or request.user.user_id == device.owner_id:
+            return Response({'message': 'Only the renter/buyer can place this order.'}, status=status.HTTP_403_FORBIDDEN)
+
+        min_days = int(getattr(settings, 'RENTIT_RENTAL_MIN_DAYS', 15))
+        max_days = int(getattr(settings, 'RENTIT_RENTAL_MAX_DAYS', 180))
+        try:
+            duration_days = int(request.data.get('duration_days') or min_days)
+        except (TypeError, ValueError):
+            duration_days = min_days
+        if duration_days < min_days or duration_days > max_days:
+            return Response(
+                {'message': f'Rental duration must be between {min_days} and {max_days} days.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rental_amount = (msg.proposed_daily_rate * Decimal(duration_days)).quantize(Decimal('0.01'))
+        security_deposit = Decimal(str(device.security_deposit or 0)).quantize(Decimal('0.01'))
+        delivery_fee = Decimal(str(getattr(settings, 'RENTIT_DELIVERY_FEE', 150))).quantize(Decimal('0.01'))
+        total_amount = (rental_amount + security_deposit + delivery_fee).quantize(Decimal('0.01'))
+
+        order = Order.objects.create(
+            renter=request.user,
+            device=device,
+            order_type='RENTAL',
+            rental_end_date=timezone.localdate() + timedelta(days=duration_days),
+            duration_days=duration_days,
+            rental_amount=rental_amount,
+            security_deposit=security_deposit,
+            delivery_fee=delivery_fee,
+            total_amount=total_amount,
+            status='APPROVED',
+            notes=f"Agreed via chat offer #{msg.message_id} at ₹{msg.proposed_daily_rate}/day",
+        )
+
+        msg.offer_status = 'CONVERTED'
+        msg.accepted_order_id = order.order_id
+        msg.save(update_fields=['offer_status', 'accepted_order_id'])
+
+        Notification.objects.create(
+            user=device.owner,
+            device=device,
+            title=f"New agreed-rate order #{order.order_id} for {device.title}",
+            price_text=f"₹{int(round(float(total_amount))):,}",
+            status='Approved order',
+        )
+
+        return Response(
+            {
+                'order_id': order.order_id,
+                'status': order.status,
+                'duration_days': duration_days,
+                'daily_rate': float(msg.proposed_daily_rate),
+                'total_amount': float(total_amount),
+                'message': f'Order #{order.order_id} placed at agreed rate ₹{int(round(float(msg.proposed_daily_rate))):,}/day!',
+            },
+            status=status.HTTP_201_CREATED,
+        )
