@@ -1,8 +1,10 @@
 from decimal import Decimal, InvalidOperation
 from django.contrib.auth import authenticate, login, logout
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -11,7 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from devices.models import Device
 from orders.models import Order
-from .models import ChatMessage, Notification, User, WishlistItem
+from .models import ChatMessage, Conversation, Notification, User, WishlistItem
 from .serializers import UserRegistrationSerializer
 
 
@@ -316,14 +318,21 @@ class AccountActivityAPIView(APIView):
 
         notifications = [
             {
+                'notification_id': n.notification_id,
                 'id': (n.device.slug or str(n.device.device_id)) if n.device else '',
+                'conversation_id': n.conversation_id,
+                'message_id': n.message_id,
+                'notification_type': n.notification_type,
+                'is_read': n.is_read,
                 'name': n.title,
                 'price': n.price_text,
                 'status': n.status,
                 'date': n.created_at.strftime('%d/%m/%Y'),
             }
-            for n in Notification.objects.filter(user=user)[:50]
+            for n in Notification.objects.filter(user=user).select_related('device')[:50]
         ]
+        unread_notifications = Notification.objects.filter(user=user, is_read=False).count()
+        unread_messages = ChatMessage.objects.filter(recipient=user, is_read=False).count()
 
         return Response({
             'wallet_balance': float(user.wallet_balance),
@@ -333,6 +342,8 @@ class AccountActivityAPIView(APIView):
             'listings': listings,
             'wishlist': wishlist,
             'notifications': notifications,
+            'unread_notifications': unread_notifications,
+            'unread_messages': unread_messages,
         })
 
 
@@ -439,18 +450,71 @@ class ForgotPasswordAPIView(APIView):
         return Response({'message': f'Password reset instructions sent to {email}.'})
 
 
+def _resolve_device_for_chat(device_ref):
+    ref = str(device_ref or '').strip()
+    if not ref:
+        return None
+    dev = Device.objects.select_related('owner', 'category').exclude(status='DELETED').filter(slug=ref).first()
+    if not dev and ref.isdigit():
+        dev = Device.objects.select_related('owner', 'category').exclude(status='DELETED').filter(pk=int(ref)).first()
+    return dev
+
+
+def get_or_create_conversation(renter, lister, device=None):
+    if renter.user_id == lister.user_id:
+        raise ValueError('You cannot start a conversation with yourself.')
+    with transaction.atomic():
+        conv, created = Conversation.objects.get_or_create(
+            renter=renter,
+            lister=lister,
+            device=device,
+        )
+    return conv, created
+
+
+def _attach_legacy_messages(user):
+    legacy = list(
+        ChatMessage.objects.filter(Q(sender=user) | Q(recipient=user), conversation__isnull=True)
+        .select_related('sender', 'recipient', 'device', 'device__owner')
+        .order_by('created_at', 'message_id')
+    )
+    for m in legacy:
+        if m.device and m.device.owner_id in (m.sender_id, m.recipient_id):
+            lister = m.device.owner
+            renter = m.recipient if m.sender_id == lister.user_id else m.sender
+        else:
+            lister = m.recipient
+            renter = m.sender
+        if renter.user_id == lister.user_id:
+            continue
+        conv, _ = get_or_create_conversation(renter, lister, m.device)
+        updates = {'conversation': conv}
+        if m.proposed_daily_rate is not None and m.message_type == 'TEXT':
+            updates['message_type'] = 'NEGOTIATION_REQUEST'
+            if m.device and m.original_daily_rate is None:
+                updates['original_daily_rate'] = m.device.rental_price
+        ChatMessage.objects.filter(pk=m.pk).update(**updates)
+
+
 def _serialize_chat_msg(msg, viewer_id):
     return {
         'message_id': msg.message_id,
+        'conversation_id': msg.conversation_id,
         'sender_id': msg.sender_id,
         'sender_name': msg.sender.name,
         'recipient_id': msg.recipient_id,
         'recipient_name': msg.recipient.name,
         'device_slug': msg.device.slug if msg.device else '',
         'device_title': msg.device.title if msg.device else '',
+        'message_type': msg.message_type,
         'body': msg.body,
+        'original_daily_rate': float(msg.original_daily_rate) if msg.original_daily_rate is not None else None,
         'proposed_daily_rate': float(msg.proposed_daily_rate) if msg.proposed_daily_rate is not None else None,
+        'rental_days': msg.rental_days,
         'offer_status': msg.offer_status,
+        'responded_by_name': msg.responded_by.name if msg.responded_by else None,
+        'responded_at': msg.responded_at.isoformat() if msg.responded_at else None,
+        'parent_offer_id': msg.parent_offer_id,
         'accepted_order_id': msg.accepted_order_id,
         'is_mine': msg.sender_id == viewer_id,
         'is_read': msg.is_read,
@@ -458,55 +522,265 @@ def _serialize_chat_msg(msg, viewer_id):
     }
 
 
+def _serialize_conversation(conv, viewer_id, msgs_list):
+    is_lister = conv.lister_id == viewer_id
+    other = conv.renter if is_lister else conv.lister
+    dev = conv.device
+    serialized_msgs = [_serialize_chat_msg(m, viewer_id) for m in msgs_list]
+    unread_count = sum(1 for m in msgs_list if m.recipient_id == viewer_id and not m.is_read)
+
+    last_msg = serialized_msgs[-1] if serialized_msgs else None
+    accepted_offer = None
+    for sm in reversed(serialized_msgs):
+        if sm['offer_status'] == 'ACCEPTED' and sm['proposed_daily_rate'] is not None:
+            accepted_offer = sm
+            break
+
+    is_committed = False
+    if dev:
+        is_committed = Order.objects.filter(
+            device=dev,
+            status__in=('PENDING', 'APPROVED', 'CONFIRMED', 'DISPATCHED', 'ACTIVE', 'RETURN_REQUESTED'),
+        ).exists() or Order.objects.filter(device=dev, order_type='SALE', status='COMPLETED').exists()
+
+    return {
+        'conversation_id': conv.conversation_id,
+        'thread_id': f"conv-{conv.conversation_id}",
+        'peer_id': other.user_id,
+        'peer_name': other.name,
+        'peer_email': other.email,
+        'peer_location': other.address or 'India',
+        'device_slug': dev.slug if dev else '',
+        'device_title': dev.title if dev else 'General inquiry',
+        'device_image': (dev.image_url or './assets/product-macbook-air.png') if dev else './assets/hero-gear.png',
+        'device_daily_rate': float(dev.rental_price) if dev else 0,
+        'device_buy_price': float(dev.sale_price) if dev else 0,
+        'device_condition': (dev.condition_display or 'Very good condition') if dev else '',
+        'device_available': bool(dev and dev.status == 'ACTIVE' and not is_committed),
+        'perspective': 'owner' if is_lister else 'renter',
+        'counterpart_role': 'Renter / Buyer' if is_lister else 'Owner',
+        'unread_count': unread_count,
+        'last_message': last_msg['body'] if last_msg else 'Conversation started',
+        'last_activity': last_msg['created_at'] if last_msg else conv.updated_at.isoformat(),
+        'active_accepted_offer': accepted_offer,
+        'messages': serialized_msgs,
+    }
+
+
+def _respond_to_offer(user, message_id, action, counter_price_raw=None, note=''):
+    if action not in ('accept', 'reject', 'counteroffer'):
+        return None, ('Action must be accept, reject, or counteroffer.', status.HTTP_400_BAD_REQUEST)
+
+    with transaction.atomic():
+        msg = get_object_or_404(
+            ChatMessage.objects.select_for_update().select_related('sender', 'recipient', 'device', 'conversation'),
+            pk=message_id,
+        )
+        if msg.proposed_daily_rate is None:
+            return None, ('This message does not contain a price offer.', status.HTTP_400_BAD_REQUEST)
+        if msg.offer_status != 'PENDING':
+            return None, (f'This offer has already been responded to ({msg.offer_status.lower()}).', status.HTTP_409_CONFLICT)
+        if msg.recipient_id != user.user_id or msg.sender_id == user.user_id:
+            return None, ('Only the recipient of this offer can respond to it.', status.HTTP_403_FORBIDDEN)
+
+        conv = msg.conversation
+        if conv is None and msg.device:
+            lister = msg.device.owner
+            renter = msg.sender if lister.user_id == msg.recipient_id else msg.recipient
+            conv, _ = get_or_create_conversation(renter, lister, msg.device)
+            msg.conversation = conv
+
+        now = timezone.now()
+        rate_int = int(round(float(msg.proposed_daily_rate)))
+        rate_text = f"₹{rate_int:,}/day"
+        dev_title = msg.device.title if msg.device else 'listing'
+
+        if action == 'accept':
+            msg.offer_status = 'ACCEPTED'
+            msg.responded_by = user
+            msg.responded_at = now
+            msg.save(update_fields=['offer_status', 'responded_by', 'responded_at', 'conversation'])
+
+            ev = ChatMessage.objects.create(
+                conversation=conv,
+                sender=user,
+                recipient=msg.sender,
+                device=msg.device,
+                message_type='OFFER_ACCEPTED',
+                body=f"{user.name} accepted the offer of {rate_text} for {dev_title}. Ready to place rental order!",
+                original_daily_rate=msg.device.rental_price if msg.device else msg.original_daily_rate,
+                proposed_daily_rate=msg.proposed_daily_rate,
+                rental_days=msg.rental_days,
+                offer_status='NONE',
+                parent_offer=msg,
+            )
+            Notification.objects.create(
+                user=msg.sender,
+                device=msg.device,
+                conversation_id=conv.conversation_id if conv else None,
+                message_id=ev.message_id,
+                notification_type='OFFER_ACCEPTED',
+                title=f"Offer accepted for {dev_title} ({rate_text})",
+                price_text=rate_text,
+                status='Accepted',
+            )
+        elif action == 'reject':
+            msg.offer_status = 'REJECTED'
+            msg.responded_by = user
+            msg.responded_at = now
+            msg.save(update_fields=['offer_status', 'responded_by', 'responded_at', 'conversation'])
+
+            ev = ChatMessage.objects.create(
+                conversation=conv,
+                sender=user,
+                recipient=msg.sender,
+                device=msg.device,
+                message_type='OFFER_REJECTED',
+                body=f"{user.name} declined the offer of {rate_text}." + (f" Note: {note}" if note else ''),
+                original_daily_rate=msg.device.rental_price if msg.device else msg.original_daily_rate,
+                proposed_daily_rate=msg.proposed_daily_rate,
+                rental_days=msg.rental_days,
+                offer_status='NONE',
+                parent_offer=msg,
+            )
+            Notification.objects.create(
+                user=msg.sender,
+                device=msg.device,
+                conversation_id=conv.conversation_id if conv else None,
+                message_id=ev.message_id,
+                notification_type='OFFER_REJECTED',
+                title=f"Offer declined for {dev_title} ({rate_text})",
+                price_text=rate_text,
+                status='Rejected',
+            )
+        else:
+            try:
+                counter_dec = Decimal(str(counter_price_raw)).quantize(Decimal('0.01'))
+                if counter_dec < 1:
+                    raise ValueError()
+            except (InvalidOperation, TypeError, ValueError):
+                return None, ('Enter a valid counteroffer price (₹/day).', status.HTTP_400_BAD_REQUEST)
+
+            counter_int = int(round(float(counter_dec)))
+            counter_text = f"₹{counter_int:,}/day"
+            msg.offer_status = 'COUNTERED'
+            msg.responded_by = user
+            msg.responded_at = now
+            msg.save(update_fields=['offer_status', 'responded_by', 'responded_at', 'conversation'])
+
+            ev = ChatMessage.objects.create(
+                conversation=conv,
+                sender=user,
+                recipient=msg.sender,
+                device=msg.device,
+                message_type='COUNTEROFFER',
+                body=(note.strip() if note and note.strip() else f"Counteroffer: {counter_text} for {dev_title}"),
+                original_daily_rate=msg.device.rental_price if msg.device else msg.original_daily_rate,
+                proposed_daily_rate=counter_dec,
+                rental_days=msg.rental_days,
+                offer_status='PENDING',
+                parent_offer=msg,
+            )
+            Notification.objects.create(
+                user=msg.sender,
+                device=msg.device,
+                conversation_id=conv.conversation_id if conv else None,
+                message_id=ev.message_id,
+                notification_type='COUNTEROFFER',
+                title=f"Counteroffer from {user.name} on {dev_title} ({counter_text})",
+                price_text=counter_text,
+                status='Counteroffer',
+            )
+
+        if conv:
+            conv.save(update_fields=['updated_at'])
+
+    return {
+        'offer': _serialize_chat_msg(msg, user.user_id),
+        'event': _serialize_chat_msg(ev, user.user_id),
+        'conversation_id': conv.conversation_id if conv else None,
+    }, None
+
+
+class ChatStartAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        dev_ref = request.data.get('device') or request.data.get('device_slug')
+        device = _resolve_device_for_chat(dev_ref)
+        if not device:
+            return Response({'message': 'Listing not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if device.owner_id == request.user.user_id:
+            return Response(
+                {'message': 'You cannot chat or negotiate on your own listing.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        conv, created = get_or_create_conversation(request.user, device.owner, device)
+        msgs = list(conv.messages.select_related('sender', 'recipient', 'device', 'responded_by'))
+        return Response(
+            _serialize_conversation(conv, request.user.user_id, msgs),
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
 class ChatThreadsAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        msgs = (
-            ChatMessage.objects.filter(Q(sender=request.user) | Q(recipient=request.user))
-            .select_related('sender', 'recipient', 'device')
-            .order_by('created_at', 'message_id')
+        _attach_legacy_messages(request.user)
+        convs = list(
+            Conversation.objects.filter(Q(renter=request.user) | Q(lister=request.user))
+            .select_related('renter', 'lister', 'device', 'device__owner')
+            .prefetch_related('messages', 'messages__sender', 'messages__recipient', 'messages__device', 'messages__responded_by')
         )
 
-        threads_map = {}
-        for m in msgs:
-            other = m.recipient if m.sender_id == request.user.user_id else m.sender
-            dev_key = m.device.slug if m.device else 'general'
-            key = f"{other.user_id}:{dev_key}"
-            is_owner_side = bool(m.device and m.device.owner_id == request.user.user_id)
-            if key not in threads_map:
-                threads_map[key] = {
-                    'thread_id': key,
-                    'peer_id': other.user_id,
-                    'peer_name': other.name,
-                    'peer_email': other.email,
-                    'device_slug': m.device.slug if m.device else '',
-                    'device_title': m.device.title if m.device else 'General inquiry',
-                    'perspective': 'owner' if is_owner_side else 'renter',
-                    'counterpart_role': 'Renter / Buyer' if is_owner_side else 'Owner',
-                    'unread_count': 0,
-                    'messages': [],
-                }
-            threads_map[key]['messages'].append(_serialize_chat_msg(m, request.user.user_id))
-            if m.recipient_id == request.user.user_id and not m.is_read:
-                threads_map[key]['unread_count'] += 1
+        threads = []
+        total_unread = 0
+        for conv in convs:
+            msgs_list = list(conv.messages.all())
+            serialized = _serialize_conversation(conv, request.user.user_id, msgs_list)
+            total_unread += serialized['unread_count']
+            threads.append(serialized)
 
-        threads = list(threads_map.values())
-        threads.sort(key=lambda t: t['messages'][-1]['created_at'] if t['messages'] else '', reverse=True)
-        return Response({'threads': threads})
+        threads.sort(key=lambda t: t['last_activity'] or '', reverse=True)
+        return Response({'threads': threads, 'total_unread': total_unread})
 
 
 class ChatMarkReadAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        conv_id = request.data.get('conversation_id')
         peer_id = request.data.get('peer_id')
         device_slug = (request.data.get('device_slug') or '').strip()
+
         qs = ChatMessage.objects.filter(recipient=request.user, is_read=False)
-        if peer_id:
-            qs = qs.filter(sender_id=peer_id)
-        if device_slug:
-            qs = qs.filter(device__slug=device_slug)
+        notif_qs = Notification.objects.filter(user=request.user, is_read=False)
+
+        if conv_id:
+            qs = qs.filter(conversation_id=conv_id)
+            notif_qs = notif_qs.filter(conversation_id=conv_id)
+        else:
+            if peer_id:
+                qs = qs.filter(sender_id=peer_id)
+            if device_slug:
+                qs = qs.filter(device__slug=device_slug)
+                notif_qs = notif_qs.filter(device__slug=device_slug)
+
+        updated = qs.update(is_read=True)
+        notif_qs.update(is_read=True)
+        return Response({'marked_read': updated})
+
+
+class NotificationMarkReadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        nid = request.data.get('notification_id')
+        qs = Notification.objects.filter(user=request.user, is_read=False)
+        if nid:
+            qs = qs.filter(notification_id=nid)
         updated = qs.update(is_read=True)
         return Response({'marked_read': updated})
 
@@ -516,30 +790,46 @@ class ChatSendAPIView(APIView):
 
     def post(self, request):
         body = (request.data.get('body') or request.data.get('message') or '').strip()
-        if not body:
-            return Response({'message': 'Enter a message to send.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        device_ref = (request.data.get('device') or request.data.get('device_slug') or '').strip()
-        recipient_id = request.data.get('recipient_id')
-
-        device = None
-        if device_ref:
-            device = Device.objects.exclude(status='DELETED').filter(slug=device_ref).first()
-            if not device and device_ref.isdigit():
-                device = Device.objects.exclude(status='DELETED').filter(pk=int(device_ref)).first()
-
-        recipient = None
-        if recipient_id:
-            recipient = get_object_or_404(User, pk=recipient_id)
-        elif device is not None:
-            recipient = device.owner
-        else:
-            return Response({'message': 'Specify a recipient or device.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        if recipient.user_id == request.user.user_id:
-            return Response({'message': 'You cannot start a chat with yourself on your own listing.'}, status=status.HTTP_400_BAD_REQUEST)
-
         proposed_raw = request.data.get('proposed_daily_rate')
+        if not body and proposed_raw in (None, ''):
+            return Response({'message': 'Enter a message or price offer to send.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        conv_id = request.data.get('conversation_id')
+        conv = None
+        device = None
+        recipient = None
+
+        if conv_id:
+            conv = get_object_or_404(
+                Conversation.objects.select_related('renter', 'lister', 'device'),
+                pk=conv_id,
+            )
+            if request.user.user_id not in (conv.renter_id, conv.lister_id):
+                return Response({'message': 'You are not a participant in this conversation.'}, status=status.HTTP_403_FORBIDDEN)
+            device = conv.device
+            recipient = conv.lister if request.user.user_id == conv.renter_id else conv.renter
+        else:
+            device_ref = (request.data.get('device') or request.data.get('device_slug') or '').strip()
+            recipient_id = request.data.get('recipient_id')
+            if device_ref:
+                device = _resolve_device_for_chat(device_ref)
+            if recipient_id:
+                recipient = get_object_or_404(User, pk=recipient_id)
+            elif device is not None:
+                recipient = device.owner
+            else:
+                return Response({'message': 'Specify a conversation, recipient, or device.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            if recipient.user_id == request.user.user_id:
+                return Response(
+                    {'message': 'You cannot start a chat or negotiate on your own listing.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            lister = device.owner if (device and device.owner_id in (request.user.user_id, recipient.user_id)) else recipient
+            renter = recipient if lister.user_id == request.user.user_id else request.user
+            conv, _ = get_or_create_conversation(renter, lister, device)
+
         proposed_dec = None
         if proposed_raw not in (None, ''):
             try:
@@ -549,24 +839,74 @@ class ChatSendAPIView(APIView):
             except (InvalidOperation, ValueError):
                 return Response({'message': 'Enter a valid proposed daily rate (₹).'}, status=status.HTTP_400_BAD_REQUEST)
 
+        rental_days = None
+        raw_days = request.data.get('rental_days')
+        if raw_days not in (None, ''):
+            try:
+                rental_days = max(1, int(raw_days))
+            except (TypeError, ValueError):
+                rental_days = None
+
+        msg_type = 'NEGOTIATION_REQUEST' if proposed_dec is not None else 'TEXT'
+        if not body and proposed_dec is not None:
+            body = f"Proposed a daily rental rate of ₹{int(round(float(proposed_dec))):,}/day."
+
         msg = ChatMessage.objects.create(
+            conversation=conv,
             sender=request.user,
             recipient=recipient,
             device=device,
+            message_type=msg_type,
             body=body[:2000],
+            original_daily_rate=device.rental_price if (device and proposed_dec is not None) else None,
             proposed_daily_rate=proposed_dec,
+            rental_days=rental_days or (15 if proposed_dec is not None else None),
             offer_status='PENDING' if proposed_dec is not None else 'NONE',
         )
+        conv.save(update_fields=['updated_at'])
 
-        Notification.objects.create(
-            user=recipient,
-            device=device,
-            title=f"New message from {request.user.name}" + (f" about {device.title}" if device else ''),
-            price_text=f"Offer ₹{int(round(float(proposed_dec))):,}/d" if proposed_dec else 'Chat',
-            status='New message',
-        )
+        dev_title = device.title if device else 'listing'
+        if proposed_dec is not None:
+            rate_str = f"₹{int(round(float(proposed_dec))):,}/day"
+            Notification.objects.create(
+                user=recipient,
+                device=device,
+                conversation_id=conv.conversation_id,
+                message_id=msg.message_id,
+                notification_type='NEGOTIATION',
+                title=f"Negotiation request from {request.user.name} on {dev_title}",
+                price_text=rate_str,
+                status='Negotiation',
+            )
+        else:
+            Notification.objects.create(
+                user=recipient,
+                device=device,
+                conversation_id=conv.conversation_id,
+                message_id=msg.message_id,
+                notification_type='MESSAGE',
+                title=f"New message from {request.user.name}" + (f" about {dev_title}" if device else ''),
+                price_text='Chat',
+                status='New message',
+            )
 
         return Response(_serialize_chat_msg(msg, request.user.user_id), status=status.HTTP_201_CREATED)
+
+
+class ChatRespondOfferAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        message_id = request.data.get('message_id')
+        action = (request.data.get('action') or '').strip().lower()
+        counter_price = request.data.get('counter_price') or request.data.get('proposed_daily_rate')
+        note = (request.data.get('note') or request.data.get('message') or '').strip()
+        if not message_id:
+            return Response({'message': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        res, err = _respond_to_offer(request.user, message_id, action, counter_price_raw=counter_price, note=note)
+        if err:
+            return Response({'message': err[0]}, status=err[1])
+        return Response(res, status=status.HTTP_200_OK)
 
 
 class ChatAcceptOfferAPIView(APIView):
@@ -576,110 +916,128 @@ class ChatAcceptOfferAPIView(APIView):
         message_id = request.data.get('message_id')
         if not message_id:
             return Response({'message': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        msg = get_object_or_404(
-            ChatMessage.objects.select_related('sender', 'recipient', 'device'),
-            pk=message_id,
-        )
-        if msg.proposed_daily_rate is None:
-            return Response({'message': 'This message does not contain a price offer.'}, status=status.HTTP_400_BAD_REQUEST)
-        if msg.offer_status != 'PENDING':
-            return Response({'message': f'This offer is already {msg.offer_status.lower()}.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        is_owner = bool(msg.device and msg.device.owner_id == request.user.user_id)
-        if not (is_owner or msg.recipient_id == request.user.user_id) or msg.sender_id == request.user.user_id:
-            return Response({'message': 'Only the seller can accept this price offer.'}, status=status.HTTP_403_FORBIDDEN)
-
-        msg.offer_status = 'ACCEPTED'
-        msg.save(update_fields=['offer_status'])
-
-        rate_text = f"₹{int(round(float(msg.proposed_daily_rate))):,}/day"
-        ChatMessage.objects.create(
-            sender=request.user,
-            recipient=msg.sender,
-            device=msg.device,
-            body=f"Accepted your offer of {rate_text}. You can now place your order directly from chat!",
-            offer_status='NONE',
-        )
-        Notification.objects.create(
-            user=msg.sender,
-            device=msg.device,
-            title=f"Offer accepted for {msg.device.title if msg.device else 'your request'}",
-            price_text=rate_text,
-            status='Offer accepted',
-        )
-        return Response(_serialize_chat_msg(msg, request.user.user_id), status=status.HTTP_200_OK)
+        res, err = _respond_to_offer(request.user, message_id, 'accept')
+        if err:
+            return Response({'message': err[0]}, status=err[1])
+        return Response(res['offer'], status=status.HTTP_200_OK)
 
 
 class ChatPlaceOrderAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        from datetime import timedelta
+        from datetime import date, timedelta
         from django.conf import settings
-        from django.utils import timezone
-        from orders.models import Order
+        from delivery.models import Delivery
+        from orders.views import COMMITTED_DEVICE_STATUSES, _check_device_bookable
 
         message_id = request.data.get('message_id')
         if not message_id:
             return Response({'message': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        msg = get_object_or_404(
-            ChatMessage.objects.select_related('sender', 'recipient', 'device'),
-            pk=message_id,
-        )
-        if msg.offer_status != 'ACCEPTED' or msg.proposed_daily_rate is None:
-            return Response({'message': 'Only an accepted price offer can be converted to an order.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        device = msg.device
-        if not device or device.status != 'ACTIVE':
-            return Response({'message': 'This device is no longer available.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        if request.user.user_id not in (msg.sender_id, msg.recipient_id) or request.user.user_id == device.owner_id:
-            return Response({'message': 'Only the renter/buyer can place this order.'}, status=status.HTTP_403_FORBIDDEN)
-
         min_days = int(getattr(settings, 'RENTIT_RENTAL_MIN_DAYS', 15))
         max_days = int(getattr(settings, 'RENTIT_RENTAL_MAX_DAYS', 180))
-        try:
-            duration_days = int(request.data.get('duration_days') or min_days)
-        except (TypeError, ValueError):
-            duration_days = min_days
-        if duration_days < min_days or duration_days > max_days:
-            return Response(
-                {'message': f'Rental duration must be between {min_days} and {max_days} days.'},
-                status=status.HTTP_400_BAD_REQUEST,
+
+        with transaction.atomic():
+            msg = get_object_or_404(
+                ChatMessage.objects.select_for_update().select_related('sender', 'recipient', 'device', 'conversation'),
+                pk=message_id,
+            )
+            if msg.offer_status != 'ACCEPTED' or msg.proposed_daily_rate is None:
+                return Response({'message': 'Only an accepted price offer can be converted to an order.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            device = Device.objects.select_for_update().filter(pk=msg.device_id).first() if msg.device_id else None
+            if not device or device.status != 'ACTIVE':
+                return Response({'message': 'This device is no longer available.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            if request.user.user_id not in (msg.sender_id, msg.recipient_id) or request.user.user_id == device.owner_id:
+                return Response({'message': 'Only the renter can place this order.'}, status=status.HTTP_403_FORBIDDEN)
+
+            book_err = _check_device_bookable(device, request.user)
+            if book_err:
+                return Response({'message': book_err}, status=status.HTTP_409_CONFLICT)
+
+            try:
+                duration_days = int(request.data.get('duration_days') or msg.rental_days or min_days)
+            except (TypeError, ValueError):
+                duration_days = min_days
+            if duration_days < min_days or duration_days > max_days:
+                return Response(
+                    {'message': f'Rental duration must be between {min_days} and {max_days} days.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            est_delivery = date.today() + timedelta(days=2)
+            end_dt = est_delivery + timedelta(days=duration_days)
+            rental_amount = (msg.proposed_daily_rate * Decimal(duration_days)).quantize(Decimal('0.01'))
+            security_deposit = Decimal(str(device.security_deposit or 0)).quantize(Decimal('0.01'))
+            delivery_fee = Decimal(str(getattr(settings, 'RENTIT_DELIVERY_FEE', 150))).quantize(Decimal('0.01'))
+            total_amount = (rental_amount + security_deposit + delivery_fee).quantize(Decimal('0.01'))
+
+            if Order.objects.filter(device=device, status__in=COMMITTED_DEVICE_STATUSES).exists():
+                return Response(
+                    {'message': f'"{device.title}" is currently booked or pending approval.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            order = Order.objects.create(
+                customer=request.user,
+                device=device,
+                order_type='RENTAL',
+                agreed_price=rental_amount,
+                rental_charge=rental_amount,
+                security_deposit=security_deposit,
+                delivery_fee=delivery_fee,
+                handoff_method='COURIER',
+                status='APPROVED',
+                start_date=None,
+                end_date=end_dt,
+                requested_end_date=end_dt,
+                rental_days=duration_days,
+                proposed_price=rental_amount,
+                negotiation_note=f"Agreed via chat offer #{msg.message_id} at ₹{msg.proposed_daily_rate}/day",
+            )
+            Delivery.objects.create(
+                order=order,
+                method='COURIER',
+                direction='TO_CUSTOMER',
+                status='PENDING',
+                estimated_delivery_date=est_delivery,
             )
 
-        rental_amount = (msg.proposed_daily_rate * Decimal(duration_days)).quantize(Decimal('0.01'))
-        security_deposit = Decimal(str(device.security_deposit or 0)).quantize(Decimal('0.01'))
-        delivery_fee = Decimal(str(getattr(settings, 'RENTIT_DELIVERY_FEE', 150))).quantize(Decimal('0.01'))
-        total_amount = (rental_amount + security_deposit + delivery_fee).quantize(Decimal('0.01'))
+            msg.offer_status = 'CONVERTED'
+            msg.accepted_order_id = order.order_id
+            msg.save(update_fields=['offer_status', 'accepted_order_id'])
 
-        order = Order.objects.create(
-            renter=request.user,
-            device=device,
-            order_type='RENTAL',
-            rental_end_date=timezone.localdate() + timedelta(days=duration_days),
-            duration_days=duration_days,
-            rental_amount=rental_amount,
-            security_deposit=security_deposit,
-            delivery_fee=delivery_fee,
-            total_amount=total_amount,
-            status='APPROVED',
-            notes=f"Agreed via chat offer #{msg.message_id} at ₹{msg.proposed_daily_rate}/day",
-        )
+            conv = msg.conversation
+            if conv is None:
+                conv, _ = get_or_create_conversation(request.user, device.owner, device)
 
-        msg.offer_status = 'CONVERTED'
-        msg.accepted_order_id = order.order_id
-        msg.save(update_fields=['offer_status', 'accepted_order_id'])
+            rate_text = f"₹{int(round(float(msg.proposed_daily_rate))):,}/day"
+            ev = ChatMessage.objects.create(
+                conversation=conv,
+                sender=request.user,
+                recipient=device.owner,
+                device=device,
+                message_type='RENTAL_EVENT',
+                body=f"Placed {duration_days}-day rental order #{order.order_id} at agreed rate {rate_text} (total ₹{int(round(float(total_amount))):,}, delivery starts rental).",
+                original_daily_rate=device.rental_price,
+                proposed_daily_rate=msg.proposed_daily_rate,
+                rental_days=duration_days,
+                accepted_order_id=order.order_id,
+            )
+            conv.save(update_fields=['updated_at'])
 
-        Notification.objects.create(
-            user=device.owner,
-            device=device,
-            title=f"New agreed-rate order #{order.order_id} for {device.title}",
-            price_text=f"₹{int(round(float(total_amount))):,}",
-            status='Approved order',
-        )
+            Notification.objects.create(
+                user=device.owner,
+                device=device,
+                conversation_id=conv.conversation_id,
+                message_id=ev.message_id,
+                notification_type='RENTAL_EVENT',
+                title=f"Agreed-rate order #{order.order_id} placed for {device.title}",
+                price_text=f"₹{int(round(float(total_amount))):,}",
+                status='Approved order',
+            )
 
         return Response(
             {
@@ -688,7 +1046,8 @@ class ChatPlaceOrderAPIView(APIView):
                 'duration_days': duration_days,
                 'daily_rate': float(msg.proposed_daily_rate),
                 'total_amount': float(total_amount),
-                'message': f'Order #{order.order_id} placed at agreed rate ₹{int(round(float(msg.proposed_daily_rate))):,}/day!',
+                'conversation_id': conv.conversation_id,
+                'message': f'Order #{order.order_id} placed at agreed rate {rate_text}!',
             },
             status=status.HTTP_201_CREATED,
         )
