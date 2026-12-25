@@ -853,6 +853,8 @@ function normalizeProduct(raw) {
     condition,
     shortSpec: String(raw.shortSpec ?? '').trim() || CATEGORY_LABELS[category],
     owner: String(raw.owner ?? 'RentIT Verified').trim() || 'RentIT Verified',
+    ownerId: raw.ownerId ?? raw.owner_id ?? null,
+    ownerEmail: String(raw.ownerEmail ?? '').trim(),
     rating: String(raw.rating ?? '5.0 (1)').trim() || '5.0 (1)',
     location: String(raw.location ?? 'India').trim() || 'India',
     image,
@@ -861,6 +863,7 @@ function normalizeProduct(raw) {
     specDetails,
     notes: String(raw.notes ?? '').trim(),
     published: raw.published !== false,
+    available: raw.available !== false,
   };
 }
 
@@ -964,7 +967,7 @@ function getProducts(includeHidden = false) {
   const rawList = Array.isArray(stored) ? stored : DEFAULT_PRODUCTS;
   const normalized = rawList.map(normalizeProduct).filter(Boolean);
   const list = normalized.length > 0 ? normalized : DEFAULT_PRODUCTS.map((p) => ({ ...p }));
-  return includeHidden ? list : list.filter((p) => p.published !== false);
+  return includeHidden ? list : list.filter((p) => p.published !== false && p.available !== false);
 }
 
 async function syncProductsFromBackend() {
@@ -974,7 +977,7 @@ async function syncProductsFromBackend() {
     if (Array.isArray(data)) {
       const normalized = data.map(normalizeProduct).filter(Boolean);
       safeStorageSet(PRODUCTS_KEY, normalized);
-      return normalized.filter((p) => p.published !== false);
+      return normalized.filter((p) => p.published !== false && p.available !== false);
     }
   } catch {
     // Keep cached fallback if backend is unreachable
@@ -1458,6 +1461,14 @@ function saveCart(items) {
 }
 
 function addToCart(productId, mode = 'rent', days = DEFAULT_MIN_DAYS, extra = {}) {
+  const sess = getSession();
+  if (sess && sess.email) {
+    const target = getProducts(true).find((p) => p.id === productId);
+    if (target && target.ownerEmail && target.ownerEmail.toLowerCase() === sess.email.toLowerCase()) {
+      showSiteToast('You cannot rent or buy your own listed device.');
+      return getCart();
+    }
+  }
   const list = getCart();
   const safeDays = Math.max(DEFAULT_MIN_DAYS, Math.min(DEFAULT_MAX_DAYS, Math.round(Number(days) || DEFAULT_MIN_DAYS)));
   const existing = list.find((item) => item.id === productId && item.mode === mode);
@@ -2261,32 +2272,6 @@ function initDevicePage() {
 
   let bookingInFlight = false;
 
-  const ownSession = getSession();
-  const isOwnDevice = Boolean(
-    ownSession &&
-      currentProduct &&
-      ((currentProduct.ownerEmail &&
-        ownSession.email &&
-        ownSession.email.toLowerCase() === String(currentProduct.ownerEmail).toLowerCase()) ||
-        (currentProduct.ownerId && ownSession.user_id && Number(ownSession.user_id) === Number(currentProduct.ownerId)))
-  );
-  if (isOwnDevice) {
-    ['buy-now-btn', 'add-to-cart-btn', 'request-rental-btn', 'negotiate-btn'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.hidden = true;
-    });
-    const ownChatBtn = document.getElementById('chat-owner-btn');
-    if (ownChatBtn) {
-      ownChatBtn.textContent = 'View incoming chats';
-      ownChatBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        window.location.href = './account.html?tab=messages';
-      }, true);
-    }
-    showMsg('This is your own listing. Manage edits or incoming requests from My listings / Chats.', false, false);
-  }
-
   document.getElementById('buy-now-btn')?.addEventListener('click', async () => {
     if (!currentProduct || bookingInFlight) return;
     if (getApiBase()) {
@@ -2297,6 +2282,7 @@ function initDevicePage() {
           method: 'POST',
           body: JSON.stringify({ device: currentProduct.id, order_type: 'SALE', handoff: 'delivery' }),
         });
+        await syncProductsFromBackend();
         showMsg(`Purchase order #${order.order_id} placed for ${currentProduct.name} (${formatInr(currentProduct.buyPrice)}).`);
         return;
       } catch (err) {
@@ -2328,196 +2314,53 @@ function initDevicePage() {
     );
   });
 
-  // Owner Chat & Negotiate Modal wiring
+  // Unified Chat & Negotiation Navigation (opens inside My Account -> Messages)
   const chatBtn = document.getElementById('chat-owner-btn');
   const negotiateBtn = document.getElementById('negotiate-btn');
-  const chatModal = document.getElementById('device-chat-modal');
-  const chatClose = document.getElementById('device-chat-close');
-  const chatForm = document.getElementById('device-chat-form');
-  const chatHistory = document.getElementById('device-chat-history');
-  const chatTitle = document.getElementById('device-chat-title');
-  const chatEyebrow = document.getElementById('device-chat-eyebrow');
-  const chatOfferInp = document.getElementById('device-chat-offer');
-  const chatMsgInp = document.getElementById('device-chat-input');
-  const chatErr = document.getElementById('device-chat-error');
 
-function renderChatOfferControls(m, isOwnerPerspective) {
-  if (!m || !m.proposed_daily_rate) return '';
-  const rate = escapeHtml(formatInr(m.proposed_daily_rate));
-  if (m.offer_status === 'PENDING' && !m.is_mine && isOwnerPerspective) {
-    return `<div style="margin-top:6px"><button type="button" class="btn-neon-sm" data-accept-offer="${m.message_id}">Accept offer (${rate}/d)</button></div>`;
-  }
-  if (m.offer_status === 'ACCEPTED' && !isOwnerPerspective) {
-    return `<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="best-price-tag">Accepted ✓</span><button type="button" class="btn-neon-sm" data-place-offer-order="${m.message_id}">Place order (${rate}/d)</button></div>`;
-  }
-  if (m.offer_status === 'ACCEPTED') {
-    return `<div style="margin-top:4px"><span class="best-price-tag">Accepted ✓</span></div>`;
-  }
-  if (m.offer_status === 'CONVERTED') {
-    return `<div style="margin-top:4px"><span class="best-price-tag">Order #${escapeHtml(String(m.accepted_order_id || ''))} placed ✓</span></div>`;
-  }
-  return '';
-}
-
-if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
-  window.__rentitOfferBound = true;
-  document.addEventListener('click', async (e) => {
-    const acceptBtn = e.target.closest('[data-accept-offer]');
-    if (acceptBtn) {
-      const msgId = Number(acceptBtn.dataset.acceptOffer);
-      if (!msgId) return;
-      acceptBtn.disabled = true;
-      try {
-        await apiRequest('/api/chat/accept', {
-          method: 'POST',
-          body: JSON.stringify({ message_id: msgId }),
-        });
-        showSiteToast('Offer accepted! The renter can now place the order.');
-        window.location.reload();
-      } catch (err) {
-        acceptBtn.disabled = false;
-        showSiteToast(err.message || 'Could not accept offer.');
-      }
-      return;
-    }
-
-    const orderBtn = e.target.closest('[data-place-offer-order]');
-    if (orderBtn) {
-      const msgId = Number(orderBtn.dataset.placeOfferOrder);
-      if (!msgId) return;
-      orderBtn.disabled = true;
-      try {
-        const res = await apiRequest('/api/chat/place-order', {
-          method: 'POST',
-          body: JSON.stringify({ message_id: msgId, duration_days: 15 }),
-        });
-        showSiteToast(res.message || 'Order placed at agreed price!');
-        window.location.href = './account.html?tab=rentals';
-      } catch (err) {
-        orderBtn.disabled = false;
-        showSiteToast(err.message || 'Could not place order.');
-      }
-    }
-  });
-}
-
-  function openOwnerChat(negotiateMode = false) {
+  async function openUnifiedConversation(negotiateMode = false) {
     if (!currentProduct) return;
     if (!getSession()) {
       showMsg(
         negotiateMode
-          ? 'Please sign in to negotiate the rental price with the owner.'
+          ? 'Please sign in to negotiate the rental price inside chat.'
           : 'Please sign in to chat with the owner.',
         true,
         true
       );
       return;
     }
-    if (chatEyebrow) {
-      chatEyebrow.textContent = negotiateMode
-        ? `Price negotiation · Listed at ${formatInr(currentProduct.dailyRate)}/day`
-        : 'Direct message';
-    }
-    if (chatTitle) {
-      chatTitle.textContent = negotiateMode
-        ? `Negotiate with ${currentProduct.owner}`
-        : `Chat with ${currentProduct.owner}`;
-    }
-    if (chatOfferInp) {
-      chatOfferInp.placeholder = `Listed rate: ₹${currentProduct.dailyRate} / day`;
-      if (negotiateMode && !chatOfferInp.value) {
-        chatOfferInp.value = String(Math.max(25, Math.round(currentProduct.dailyRate * 0.85)));
-      }
-    }
-    if (chatErr) chatErr.hidden = true;
-    if (chatModal) chatModal.hidden = false;
-    loadDeviceChatHistory();
-    if (negotiateMode) chatOfferInp?.focus();
-    else chatMsgInp?.focus();
-  }
-
-  let activeDeviceThread = null;
-
-  async function loadDeviceChatHistory() {
-    if (!chatHistory || !currentProduct) return;
-    if (!getSession() || !getApiBase()) {
-      chatHistory.innerHTML = '<p class="body-muted-sm">Send a message below to start chatting with the owner.</p>';
-      return;
-    }
-    try {
-      const res = await apiRequest('/api/chat/threads', { method: 'GET' });
-      const thread = (res?.threads || []).find((t) => t.device_slug === currentProduct.id);
-      activeDeviceThread = thread || null;
-      if (!thread || !thread.messages.length) {
-        chatHistory.innerHTML = '<p class="body-muted-sm">No messages yet. Ask about specs, pickup, or offer a rate.</p>';
-        return;
-      }
-      chatHistory.innerHTML = thread.messages
-        .map(
-          (m) => `
-          <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
-            <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
-            <div>${escapeHtml(m.body)}</div>
-            ${renderChatOfferControls(m, thread.perspective === 'owner')}
-          </div>
-        `
-        )
-        .join('');
-      chatHistory.scrollTop = chatHistory.scrollHeight;
-    } catch {
-      chatHistory.innerHTML = '<p class="body-muted-sm">Unable to load earlier messages.</p>';
-    }
-  }
-
-  chatBtn?.addEventListener('click', () => openOwnerChat(false));
-  negotiateBtn?.addEventListener('click', () => openOwnerChat(true));
-  chatClose?.addEventListener('click', () => {
-    if (chatModal) chatModal.hidden = true;
-  });
-  chatModal?.addEventListener('click', (e) => {
-    if (e.target === chatModal) chatModal.hidden = true;
-  });
-  chatForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!currentProduct) return;
-    if (chatErr) chatErr.hidden = true;
-    const inp = document.getElementById('device-chat-input');
-    const offerInp = document.getElementById('device-chat-offer');
-    const body = inp?.value.trim() || '';
-    const offer = offerInp?.value.trim() || '';
-    if (!body) {
-      if (chatErr) {
-        chatErr.textContent = 'Enter a message to send.';
-        chatErr.hidden = false;
-      }
+    const ownSess = getSession();
+    if (
+      ownSess &&
+      ((currentProduct.ownerEmail && ownSess.email && ownSess.email.toLowerCase() === currentProduct.ownerEmail.toLowerCase()) ||
+        (currentProduct.ownerId && ownSess.user_id && Number(ownSess.user_id) === Number(currentProduct.ownerId)))
+    ) {
+      showMsg('You cannot chat or negotiate on your own listing.', true, false);
       return;
     }
     if (!getApiBase()) {
-      showSiteToast(`Message prepared for ${currentProduct.owner} (connect Django backend to send).`);
-      if (chatModal) chatModal.hidden = true;
+      window.location.href = `./account.html?tab=messages${negotiateMode ? '&negotiate=1' : ''}`;
       return;
     }
     try {
-      await apiRequest('/api/chat/send', {
+      const conv = await apiRequest('/api/chat/start', {
         method: 'POST',
-        body: JSON.stringify({
-          device: currentProduct.id,
-          body,
-          ...(activeDeviceThread?.peer_id ? { recipient_id: activeDeviceThread.peer_id } : {}),
-          ...(offer ? { proposed_daily_rate: Number(offer) } : {}),
-        }),
+        body: JSON.stringify({ device: currentProduct.id }),
       });
-      if (inp) inp.value = '';
-      if (offerInp) offerInp.value = '';
-      await loadDeviceChatHistory();
-      showSiteToast(`Message sent to ${currentProduct.owner}.`);
+      const qs = new URLSearchParams({
+        tab: 'messages',
+        conv: String(conv.conversation_id || ''),
+      });
+      if (negotiateMode) qs.set('negotiate', '1');
+      window.location.href = `./account.html?${qs.toString()}`;
     } catch (err) {
-      if (chatErr) {
-        chatErr.textContent = err.message || 'Could not send message.';
-        chatErr.hidden = false;
-      }
+      showMsg(err.message || 'Could not open conversation.', true, err.status === 401);
     }
-  });
+  }
+
+  chatBtn?.addEventListener('click', () => openUnifiedConversation(false));
+  negotiateBtn?.addEventListener('click', () => openUnifiedConversation(true));
 
   function renderDevice(freshCatalog) {
     catalog = freshCatalog;
@@ -2552,6 +2395,24 @@ if (typeof document !== 'undefined' && !window.__rentitOfferBound) {
     mainImg.alt = product.name;
     attachImgFallback(mainImg);
     validateEndDateAndUpdateQuote();
+
+    const sess = getSession();
+    const isOwn = Boolean(
+      sess &&
+        ((product.ownerEmail && sess.email && sess.email.toLowerCase() === product.ownerEmail.toLowerCase()) ||
+          (product.ownerId && sess.user_id && Number(sess.user_id) === Number(product.ownerId)))
+    );
+    const renterBox = document.getElementById('device-renter-actions');
+    const ownerBox = document.getElementById('device-owner-controls');
+    if (renterBox) renterBox.hidden = isOwn;
+    if (ownerBox) ownerBox.hidden = !isOwn;
+    ['buy-now-btn', 'add-to-cart-btn', 'request-rental-btn', 'negotiate-btn', 'make-offer-btn', 'chat-owner-btn'].forEach((btnId) => {
+      const el = document.getElementById(btnId);
+      if (el) el.hidden = isOwn;
+    });
+    if (isOwn) {
+      showMsg('This is your own listing. Renter booking and messaging controls are disabled.', false, false);
+    }
 
     if (compareBtn) {
       const isCmp = getCompareIds().includes(product.id);
@@ -3682,6 +3543,7 @@ function initCartPage() {
       if (session && typeof res.wallet_balance === 'number') {
         saveSession(session.name, session.email, session.role, res.wallet_balance);
       }
+      await syncProductsFromBackend();
       if (chkModal) chkModal.hidden = true;
       saveCart([]);
       appliedPromo = '';
@@ -3976,17 +3838,110 @@ function initAccountPage() {
   });
 
   let chatThreads = [];
-  let activeThreadId = null;
+  let activeThreadId = params.get('conv') ? `conv-${params.get('conv')}` : null;
+  let highlightMsgId = params.get('msg') ? Number(params.get('msg')) : null;
+  let showOfferComposer = params.get('negotiate') === '1';
   let activeChatFilter = 'all';
+  let chatLoadError = '';
+  let chatSendState = '';
+
+  function formatMsgTimestamp(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  function renderTimelineMessageHtml(m, thread) {
+    const ts = formatMsgTimestamp(m.created_at);
+    const hlClass = highlightMsgId && Number(highlightMsgId) === Number(m.message_id) ? ' chat-msg--highlight' : '';
+
+    if (m.message_type === 'OFFER_ACCEPTED' || m.message_type === 'OFFER_REJECTED' || m.message_type === 'RENTAL_EVENT') {
+      return `<div class="chat-event-pill${hlClass}" data-msg-id="${m.message_id}">${escapeHtml(m.body)} <span style="opacity:0.75">· ${escapeHtml(ts)}</span></div>`;
+    }
+
+    if (m.proposed_daily_rate !== null && m.proposed_daily_rate !== undefined) {
+      const statusLower = String(m.offer_status || 'PENDING').toLowerCase();
+      const origRate = m.original_daily_rate || thread.device_daily_rate;
+      const isCounter = m.message_type === 'COUNTEROFFER';
+      const canRespond = m.offer_status === 'PENDING' && !m.is_mine;
+      const canPlaceOrder = m.offer_status === 'ACCEPTED' && thread.perspective !== 'owner';
+      const suggestedCounter = Math.max(25, Math.round((Number(m.proposed_daily_rate) + Number(origRate || m.proposed_daily_rate)) / 2));
+
+      return `
+        <div class="negotiation-card${m.is_mine ? ' negotiation-card--mine' : ''}${hlClass}" data-msg-id="${m.message_id}">
+          <div class="negotiation-card__head">
+            <span class="negotiation-card__eyebrow">${isCounter ? 'Counteroffer' : 'Negotiation Request'}</span>
+            <span class="offer-status-pill offer-status-pill--${escapeHtml(statusLower)}">${escapeHtml(m.offer_status || 'PENDING')}</span>
+          </div>
+          <div class="negotiation-card__price-row">
+            <span class="negotiation-card__price">${escapeHtml(formatInr(m.proposed_daily_rate))} / day</span>
+            ${origRate ? `<span class="negotiation-card__orig">Listed: ${escapeHtml(formatInr(origRate))}/d</span>` : ''}
+            ${m.rental_days ? `<span class="pill-badge">${m.rental_days} days</span>` : ''}
+          </div>
+          <div style="font-size:13px">${escapeHtml(m.body)}</div>
+          <div class="body-muted-sm">From ${escapeHtml(m.sender_name)} · ${escapeHtml(ts)}</div>
+          ${
+            canRespond
+              ? `
+            <div class="negotiation-card__actions">
+              <button type="button" class="btn-neon-sm" data-offer-action="accept" data-msg-id="${m.message_id}">Accept</button>
+              <button type="button" class="btn-outline-sm" data-toggle-counter="${m.message_id}">Counteroffer</button>
+              <button type="button" class="btn-outline-sm" style="color:#b42318;border-color:#f0b4b4" data-offer-action="reject" data-msg-id="${m.message_id}">Reject</button>
+            </div>
+            <div id="counter-form-${m.message_id}" class="negotiation-card__counter-form" hidden>
+              <input id="counter-price-${m.message_id}" type="number" min="1" step="1" class="form-input" style="width:130px" value="${suggestedCounter}" placeholder="₹ / day" />
+              <button type="button" class="btn-neon-sm" data-counter-submit="${m.message_id}">Send counteroffer</button>
+            </div>
+          `
+              : ''
+          }
+          ${
+            canPlaceOrder
+              ? `<div class="negotiation-card__actions"><button type="button" class="btn-neon-sm" data-place-offer-order="${m.message_id}">Rent / Place order at ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</button></div>`
+              : ''
+          }
+          ${
+            m.offer_status === 'CONVERTED' && m.accepted_order_id
+              ? `<div class="best-price-tag">Order #${escapeHtml(String(m.accepted_order_id))} created ✓</div>`
+              : ''
+          }
+          ${
+            m.offer_status !== 'PENDING' && m.responded_by_name
+              ? `<div class="body-muted-sm">${escapeHtml(m.offer_status)} by ${escapeHtml(m.responded_by_name)}</div>`
+              : ''
+          }
+        </div>
+      `;
+    }
+
+    return `
+      <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}${hlClass}" data-msg-id="${m.message_id}">
+        <div class="chat-bubble__meta">
+          <strong>${escapeHtml(m.sender_name)}</strong>
+          <span>${escapeHtml(ts)}</span>
+        </div>
+        <div class="chat-bubble__text">${escapeHtml(m.body)}</div>
+      </div>
+    `;
+  }
 
   async function refreshAccountData() {
     if (!getApiBase()) return;
+    chatLoadError = '';
     try {
       const [meRes, actRes, walRes, chatRes] = await Promise.all([
         apiRequest('/api/auth/me', { method: 'GET' }),
         apiRequest('/api/account/activity', { method: 'GET' }),
         apiRequest('/api/wallet', { method: 'GET' }).catch(() => null),
-        apiRequest('/api/chat/threads', { method: 'GET' }).catch(() => null),
+        apiRequest('/api/chat/threads', { method: 'GET' }).catch((err) => {
+          chatLoadError = err?.message || 'Unable to load chats.';
+          return null;
+        }),
       ]);
       if (meRes) {
         const u = meRes.user || meRes;
@@ -3997,7 +3952,17 @@ function initAccountPage() {
       if (walRes) walletData = walRes;
       if (chatRes && Array.isArray(chatRes.threads)) {
         chatThreads = chatRes.threads;
-        if (!activeThreadId && chatThreads.length > 0) activeThreadId = chatThreads[0].thread_id;
+        if ((!activeThreadId || !chatThreads.some((t) => t.thread_id === activeThreadId)) && chatThreads.length > 0) {
+          activeThreadId = chatThreads[0].thread_id;
+        }
+        const curTh = chatThreads.find((t) => t.thread_id === activeThreadId);
+        if (activeTab === 'messages' && curTh && curTh.unread_count > 0) {
+          curTh.unread_count = 0;
+          apiRequest('/api/chat/read', {
+            method: 'POST',
+            body: JSON.stringify({ conversation_id: curTh.conversation_id }),
+          }).catch(() => null);
+        }
       }
     } catch (err) {
       if (err && err.status === 401) {
@@ -4183,6 +4148,16 @@ function initAccountPage() {
     }
 
     if (activeTab === 'messages') {
+      if (chatLoadError) {
+        panelBody.innerHTML = `
+          <div class="status-banner status-banner--error">${escapeHtml(chatLoadError)}</div>
+          <div><button type="button" class="btn-outline-sm" id="retry-chat-load-btn">Retry loading chats</button></div>
+        `;
+        document.getElementById('retry-chat-load-btn')?.addEventListener('click', () => {
+          refreshAccountData().then(renderTab);
+        });
+        return;
+      }
       if (chatThreads.length === 0) {
         panelBody.innerHTML = `
           <p class="body-muted">No conversations yet. Open any device and click "Chat with owner" or "Negotiate" to start messaging.</p>
@@ -4208,12 +4183,15 @@ function initAccountPage() {
 
       const renderThreadBtn = (t) => `
         <button type="button" class="chat-thread-btn${t.thread_id === activeThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <strong>${escapeHtml(t.peer_name)}</strong>
-            <span class="body-muted-sm" style="font-size:11px">${escapeHtml(t.counterpart_role || (t.perspective === 'owner' ? 'Renter / Buyer' : 'Owner'))}</span>
+          <img src="${escapeHtml(sanitizeUrl(t.device_image || './assets/product-macbook-air.png'))}" alt="${escapeHtml(t.device_title)}" class="chat-thread-btn__thumb" />
+          <div class="chat-thread-btn__body">
+            <div class="chat-thread-btn__top">
+              <strong style="font-size:13px">${escapeHtml(t.peer_name)}</strong>
+              ${t.unread_count > 0 ? `<span class="chat-unread-pill">${t.unread_count}</span>` : `<span class="body-muted-sm" style="font-size:11px">${escapeHtml(formatMsgTimestamp(t.last_activity))}</span>`}
+            </div>
+            <div style="font-size:12px;font-weight:600">${escapeHtml(t.device_title)}</div>
+            <div class="chat-thread-btn__preview">${escapeHtml(t.last_message || '')}</div>
           </div>
-          <span class="body-muted-sm">${escapeHtml(t.device_title)}</span>
-          ${t.unread_count > 0 ? `<span class="best-price-tag">${t.unread_count} new</span>` : ''}
         </button>
       `;
 
@@ -4229,8 +4207,12 @@ function initAccountPage() {
             ? visibleThreads.map(renderThreadBtn).join('')
             : '<p class="body-muted-sm">No conversations in this section yet.</p>';
 
+      const defaultOfferRate = activeThread.device_daily_rate
+        ? Math.max(25, Math.round(Number(activeThread.device_daily_rate) * 0.85))
+        : 150;
+
       panelBody.innerHTML = `
-        <div class="account-tabs" style="margin-bottom:4px" role="tablist" aria-label="Chat sections">
+        <div class="account-tabs" style="margin-bottom:6px" role="tablist" aria-label="Chat sections">
           <button type="button" class="account-tab-btn${activeChatFilter === 'all' ? ' account-tab-btn--active' : ''}" data-chat-filter="all">All (${chatThreads.length})</button>
           <button type="button" class="account-tab-btn${activeChatFilter === 'renter' ? ' account-tab-btn--active' : ''}" data-chat-filter="renter">Renting / Buying (${renterThreads.length})</button>
           <button type="button" class="account-tab-btn${activeChatFilter === 'owner' ? ' account-tab-btn--active' : ''}" data-chat-filter="owner">Rented Out / Selling (${ownerThreads.length})</button>
@@ -4239,36 +4221,92 @@ function initAccountPage() {
           <div class="chat-threads">
             ${sidebarHtml}
           </div>
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <div>
-                <strong>${escapeHtml(activeThread.peer_name)}</strong>
-                <span class="pill-badge" style="margin-left:6px">${escapeHtml(activeThread.perspective === 'owner' ? 'Rented Out / Selling' : 'Renting / Buying')}</span>
-                <div class="body-muted-sm">${escapeHtml(activeThread.device_title)}</div>
-              </div>
-              ${activeThread.device_slug ? `<a href="./device.html?id=${encodeURIComponent(activeThread.device_slug)}" class="btn-outline-sm">Open device</a>` : ''}
-            </div>
-            <div class="chat-messages">
-              ${activeThread.messages
-                .map(
-                  (m) => `
-                  <div class="chat-bubble${m.is_mine ? ' chat-bubble--mine' : ''}">
-                    <strong>${escapeHtml(m.sender_name)}</strong>${m.proposed_daily_rate ? ` · <span class="best-price-tag">Offer ${escapeHtml(formatInr(m.proposed_daily_rate))}/d</span>` : ''}
-                    <div>${escapeHtml(m.body)}</div>
-                    ${renderChatOfferControls(m, activeThread.perspective === 'owner')}
+          <div class="chat-panel">
+            <div class="chat-header">
+              <div class="chat-header__left">
+                <img src="${escapeHtml(sanitizeUrl(activeThread.device_image || './assets/product-macbook-air.png'))}" alt="${escapeHtml(activeThread.device_title)}" class="chat-header__thumb" />
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <strong>${escapeHtml(activeThread.device_title)}</strong>
+                    ${activeThread.device_daily_rate ? `<span class="pill-badge">${escapeHtml(formatInr(activeThread.device_daily_rate))}/day</span>` : ''}
                   </div>
-                `
-                )
-                .join('')}
+                  <div class="body-muted-sm">
+                    With <strong>${escapeHtml(activeThread.peer_name)}</strong> (${escapeHtml(activeThread.counterpart_role)}) · ${escapeHtml(activeThread.peer_location || 'India')}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                ${
+                  activeThread.active_accepted_offer && activeThread.perspective !== 'owner'
+                    ? `<button type="button" class="btn-neon-sm" data-place-offer-order="${activeThread.active_accepted_offer.message_id}">Rent at ${escapeHtml(formatInr(activeThread.active_accepted_offer.proposed_daily_rate))}/d</button>`
+                    : ''
+                }
+                ${activeThread.device_slug ? `<a href="./device.html?id=${encodeURIComponent(activeThread.device_slug)}" class="btn-outline-sm">View listing</a>` : ''}
+              </div>
             </div>
-            <form id="account-chat-reply-form" style="display:flex;gap:8px;flex-wrap:wrap" novalidate>
-              <input id="account-chat-reply-input" type="text" class="form-input" style="flex:1;min-width:180px" placeholder="Write a reply..." required />
-              <button type="submit" class="btn-neon-sm">Send</button>
+
+            <div id="account-chat-messages" class="chat-messages">
+              ${
+                activeThread.messages.length
+                  ? activeThread.messages.map((m) => renderTimelineMessageHtml(m, activeThread)).join('')
+                  : '<p class="body-muted-sm">Conversation started. Say hello or propose a rental price below.</p>'
+              }
+            </div>
+
+            <form id="account-chat-reply-form" class="chat-composer" novalidate>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" id="toggle-chat-offer-btn" class="btn-outline-sm" style="padding:5px 10px;font-size:12px">
+                  ${showOfferComposer ? '− Hide price offer' : '+ Propose rental price'}
+                </button>
+                <span id="chat-send-status" class="body-muted-sm">${escapeHtml(chatSendState)}</span>
+              </div>
+              <div id="chat-composer-offer-row" class="chat-composer__offer-row"${showOfferComposer ? '' : ' hidden'}>
+                <label class="form-label" for="account-chat-offer-rate" style="margin:0;font-size:12px">Proposed rate (₹/day)</label>
+                <input id="account-chat-offer-rate" type="number" min="1" step="1" class="form-input" style="width:120px" value="${showOfferComposer ? defaultOfferRate : ''}" placeholder="e.g. ${defaultOfferRate}" />
+                <label class="form-label" for="account-chat-offer-days" style="margin:0;font-size:12px">Days</label>
+                <input id="account-chat-offer-days" type="number" min="15" max="180" class="form-input" style="width:82px" value="15" />
+              </div>
+              <div class="chat-composer__input-row">
+                <textarea id="account-chat-reply-input" class="chat-composer__textarea" rows="1" placeholder="Write a message... (Enter to send, Shift+Enter for new line)"></textarea>
+                <button type="submit" id="account-chat-send-btn" class="btn-neon-sm">Send</button>
+              </div>
             </form>
             <div id="account-chat-err" class="status-banner status-banner--error" hidden></div>
           </div>
         </div>
       `;
+
+      const msgBox = document.getElementById('account-chat-messages');
+      if (msgBox) {
+        if (highlightMsgId) {
+          const targetEl = msgBox.querySelector(`[data-msg-id="${highlightMsgId}"]`);
+          if (targetEl) {
+            targetEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          } else {
+            msgBox.scrollTop = msgBox.scrollHeight;
+          }
+          highlightMsgId = null;
+        } else {
+          msgBox.scrollTop = msgBox.scrollHeight;
+        }
+      }
+
+      document.getElementById('toggle-chat-offer-btn')?.addEventListener('click', () => {
+        showOfferComposer = !showOfferComposer;
+        const row = document.getElementById('chat-composer-offer-row');
+        const btn = document.getElementById('toggle-chat-offer-btn');
+        if (row) row.hidden = !showOfferComposer;
+        if (btn) btn.textContent = showOfferComposer ? '− Hide price offer' : '+ Propose rental price';
+        if (showOfferComposer) document.getElementById('account-chat-offer-rate')?.focus();
+      });
+
+      const replyTextarea = document.getElementById('account-chat-reply-input');
+      replyTextarea?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          document.getElementById('account-chat-reply-form')?.requestSubmit();
+        }
+      });
       return;
     }
 
@@ -4285,7 +4323,7 @@ function initAccountPage() {
       items
         .map(
           (item, idx) => `
-          <div class="account-item-row">
+          <div class="account-item-row${activeTab === 'notifications' && item.is_read === false ? ' account-item-row--unread' : ''}${activeTab === 'notifications' && item.conversation_id ? ' account-item-row--clickable' : ''}"${activeTab === 'notifications' && item.conversation_id ? ` data-notif-conv="${item.conversation_id}" data-notif-msg="${item.message_id || ''}" data-notif-id="${item.notification_id || ''}"` : ''}>
             <div>
               <div class="account-item-row__title">${escapeHtml(item.name)}</div>
               <div class="account-item-row__meta">
@@ -4296,6 +4334,7 @@ function initAccountPage() {
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <strong>${escapeHtml(item.price)}</strong>
+              ${activeTab === 'notifications' && item.conversation_id ? `<button type="button" class="btn-neon-sm" data-notif-conv="${item.conversation_id}" data-notif-msg="${item.message_id || ''}" data-notif-id="${item.notification_id || ''}">Open chat</button>` : ''}
               ${activeTab === 'wishlist' && item.id ? `<button type="button" class="btn-neon-sm" data-wishlist-cart="${escapeHtml(item.id)}">+ Cart</button>` : ''}
               ${activeTab === 'rentals' && (item.status_code === 'PENDING' || item.status_code === 'APPROVED') ? `<button type="button" class="btn-outline-sm" data-order-act="cancel" data-order-id="${item.order_id}">Cancel</button>` : ''}
               ${(activeTab === 'rentals' && (item.status_code === 'APPROVED' || item.status_code === 'DISPATCHED')) ? `<button type="button" class="btn-neon-sm" data-order-act="deliver" data-order-id="${item.order_id}">Confirm delivery</button>` : ''}
@@ -4344,24 +4383,43 @@ function initAccountPage() {
       e.preventDefault();
       const activeThread = chatThreads.find((t) => t.thread_id === activeThreadId) || chatThreads[0];
       const inp = document.getElementById('account-chat-reply-input');
+      const offerRateInp = document.getElementById('account-chat-offer-rate');
+      const offerDaysInp = document.getElementById('account-chat-offer-days');
+      const sendBtn = document.getElementById('account-chat-send-btn');
       const errEl = document.getElementById('account-chat-err');
       if (errEl) errEl.hidden = true;
       const body = inp?.value.trim() || '';
-      if (!activeThread || !body) return;
+      const offerVal = showOfferComposer ? (offerRateInp?.value.trim() || '') : '';
+      const daysVal = showOfferComposer ? (offerDaysInp?.value.trim() || '15') : '';
+      if (!activeThread || (!body && !offerVal)) return;
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending...';
+      }
+      chatSendState = 'Sending...';
       try {
         await apiRequest('/api/chat/send', {
           method: 'POST',
           body: JSON.stringify({
+            conversation_id: activeThread.conversation_id,
             recipient_id: activeThread.peer_id,
             device: activeThread.device_slug,
             body,
+            ...(offerVal ? { proposed_daily_rate: Number(offerVal), rental_days: Number(daysVal || 15) } : {}),
           }),
         });
+        showOfferComposer = false;
+        chatSendState = 'Sent ✓';
         await refreshAccountData();
         renderTab();
       } catch (err) {
+        chatSendState = 'Failed';
+        if (sendBtn) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Send';
+        }
         if (errEl) {
-          errEl.textContent = err.message || 'Could not send reply.';
+          errEl.textContent = err.message || 'Could not send message.';
           errEl.hidden = false;
         }
       }
@@ -4459,10 +4517,117 @@ function initAccountPage() {
         th.unread_count = 0;
         apiRequest('/api/chat/read', {
           method: 'POST',
-          body: JSON.stringify({ peer_id: th.peer_id, device_slug: th.device_slug }),
+          body: JSON.stringify({ conversation_id: th.conversation_id, peer_id: th.peer_id, device_slug: th.device_slug }),
         }).catch(() => null);
       }
       renderTab();
+      return;
+    }
+
+    const toggleCounter = e.target.closest('[data-toggle-counter]');
+    if (toggleCounter) {
+      const formEl = document.getElementById(`counter-form-${toggleCounter.dataset.toggleCounter}`);
+      if (formEl) {
+        formEl.hidden = !formEl.hidden;
+        if (!formEl.hidden) document.getElementById(`counter-price-${toggleCounter.dataset.toggleCounter}`)?.focus();
+      }
+      return;
+    }
+
+    const offerActionBtn = e.target.closest('[data-offer-action]');
+    if (offerActionBtn && getApiBase()) {
+      const msgId = Number(offerActionBtn.dataset.msgId);
+      const action = offerActionBtn.dataset.offerAction;
+      if (!msgId || !action) return;
+      offerActionBtn.disabled = true;
+      try {
+        await apiRequest('/api/chat/respond-offer', {
+          method: 'POST',
+          body: JSON.stringify({ message_id: msgId, action }),
+        });
+        await refreshAccountData();
+        renderTab();
+        showSiteToast(action === 'accept' ? 'Offer accepted!' : 'Offer declined.');
+      } catch (err) {
+        offerActionBtn.disabled = false;
+        showSiteToast(err.message || 'Could not update offer.');
+      }
+      return;
+    }
+
+    const counterSubmitBtn = e.target.closest('[data-counter-submit]');
+    if (counterSubmitBtn && getApiBase()) {
+      const msgId = Number(counterSubmitBtn.dataset.counterSubmit);
+      const priceInp = document.getElementById(`counter-price-${msgId}`);
+      const price = Number(priceInp?.value || 0);
+      if (!msgId || !Number.isFinite(price) || price < 1) {
+        showSiteToast('Enter a valid counteroffer daily rate.');
+        return;
+      }
+      counterSubmitBtn.disabled = true;
+      try {
+        await apiRequest('/api/chat/respond-offer', {
+          method: 'POST',
+          body: JSON.stringify({ message_id: msgId, action: 'counteroffer', counter_price: price }),
+        });
+        await refreshAccountData();
+        renderTab();
+        showSiteToast(`Counteroffer of ${formatInr(price)}/day sent.`);
+      } catch (err) {
+        counterSubmitBtn.disabled = false;
+        showSiteToast(err.message || 'Could not send counteroffer.');
+      }
+      return;
+    }
+
+    const placeOrderBtn = e.target.closest('[data-place-offer-order]');
+    if (placeOrderBtn && getApiBase()) {
+      const msgId = Number(placeOrderBtn.dataset.placeOfferOrder);
+      if (!msgId) return;
+      placeOrderBtn.disabled = true;
+      try {
+        const res = await apiRequest('/api/chat/place-order', {
+          method: 'POST',
+          body: JSON.stringify({ message_id: msgId, duration_days: 15 }),
+        });
+        await syncProductsFromBackend();
+        await refreshAccountData();
+        activeTab = 'rentals';
+        renderTab();
+        showSiteToast(res.message || 'Rental order placed at agreed rate!');
+      } catch (err) {
+        placeOrderBtn.disabled = false;
+        showSiteToast(err.message || 'Could not place order.');
+      }
+      return;
+    }
+
+    const notifOpenEl = e.target.closest('[data-notif-conv]');
+    if (notifOpenEl && !e.target.closest('a, [data-remove-idx]')) {
+      const convId = notifOpenEl.dataset.notifConv;
+      const msgId = notifOpenEl.dataset.notifMsg;
+      const notifId = notifOpenEl.dataset.notifId;
+      if (convId) {
+        if (notifId && getApiBase()) {
+          apiRequest('/api/account/notifications/read', {
+            method: 'POST',
+            body: JSON.stringify({ notification_id: Number(notifId) }),
+          }).catch(() => null);
+        }
+        activeTab = 'messages';
+        activeThreadId = `conv-${convId}`;
+        highlightMsgId = msgId ? Number(msgId) : null;
+        try {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('tab', 'messages');
+          nextUrl.searchParams.set('conv', convId);
+          window.history.replaceState(null, '', nextUrl.toString());
+        } catch {
+          // Ignore
+        }
+        await refreshAccountData();
+        renderTab();
+      }
       return;
     }
 
@@ -4576,6 +4741,9 @@ function initAccountPage() {
         // Ignore history API issues
       }
       renderTab();
+      if (activeTab === 'messages') {
+        refreshAccountData().then(renderTab);
+      }
     });
   });
 
