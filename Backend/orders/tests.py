@@ -187,3 +187,77 @@ class RentalWorkflowTests(TestCase):
         )
         self.assertEqual(replay.status_code, 201)
         self.assertEqual(Order.objects.filter(customer=self.renter).count(), 1)
+
+    def test_owner_cannot_book_own_device_and_booked_card_locks_catalog_and_opens_chat(self):
+        est_delivery = date.today() + timedelta(days=2)
+        end_dt = (est_delivery + timedelta(days=15)).isoformat()
+
+        # Owner cannot rent or buy their own device
+        own_rent = self.owner_client.post(
+            '/api/orders/',
+            {'device': self.device.slug, 'order_type': 'RENTAL', 'end_date': end_dt},
+            format='json',
+        )
+        self.assertEqual(own_rent.status_code, 403)
+
+        own_sale = self.owner_client.post(
+            '/api/orders/',
+            {'device': self.device.slug, 'order_type': 'SALE'},
+            format='json',
+        )
+        self.assertEqual(own_sale.status_code, 403)
+
+        # Before booking, device appears in marketplace catalog
+        before_slugs = [p['id'] for p in self.renter_client.get('/api/products/').json()]
+        self.assertIn(self.device.slug, before_slugs)
+
+        # Renter submits booking request -> creates chat thread for both parties & hides card from catalog
+        book_res = self.renter_client.post(
+            '/api/orders/',
+            {'device': self.device.slug, 'order_type': 'RENTAL', 'end_date': end_dt},
+            format='json',
+        )
+        self.assertEqual(book_res.status_code, 201)
+
+        after_slugs = [p['id'] for p in self.renter_client.get('/api/products/').json()]
+        self.assertNotIn(self.device.slug, after_slugs)
+
+        # Another user cannot book the already-booked device
+        other = User.objects.create_user(
+            email='other.renter@rentit.in',
+            password='password123',
+            name='Other Renter',
+            phone='9876500001',
+        )
+        other_client = APIClient()
+        other_client.force_authenticate(user=other)
+        blocked = other_client.post(
+            '/api/orders/',
+            {'device': self.device.slug, 'order_type': 'RENTAL', 'end_date': end_dt},
+            format='json',
+        )
+        self.assertEqual(blocked.status_code, 409)
+
+        # Both renter and owner see the booking request in their Messages & Chat threads
+        owner_threads = self.owner_client.get('/api/chat/threads').json()['threads']
+        self.assertTrue(any(t['device_slug'] == self.device.slug for t in owner_threads))
+        renter_threads = self.renter_client.get('/api/chat/threads').json()['threads']
+        self.assertTrue(any(t['device_slug'] == self.device.slug for t in renter_threads))
+
+    def test_chat_offer_accept_and_place_order_flow(self):
+        send_res = self.renter_client.post(
+            '/api/chat/send',
+            {'device': self.device.slug, 'body': 'Can you do 150/day?', 'proposed_daily_rate': 150},
+            format='json',
+        )
+        self.assertEqual(send_res.status_code, 201)
+        msg_id = send_res.json()['message_id']
+
+        acc_res = self.owner_client.post('/api/chat/accept', {'message_id': msg_id}, format='json')
+        self.assertEqual(acc_res.status_code, 200)
+        self.assertEqual(acc_res.json()['offer_status'], 'ACCEPTED')
+
+        ord_res = self.renter_client.post('/api/chat/place-order', {'message_id': msg_id, 'duration_days': 15}, format='json')
+        self.assertEqual(ord_res.status_code, 201)
+        self.assertEqual(ord_res.json()['status'], 'APPROVED')
+        self.assertEqual(ord_res.json()['daily_rate'], 150.0)

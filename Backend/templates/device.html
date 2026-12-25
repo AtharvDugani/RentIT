@@ -132,52 +132,64 @@
                   </div>
                 </div>
 
-                <div class="pricing-highlight-box">
-                  <div class="form-field">
-                    <span class="form-label">Rental start date (confirmed on delivery)</span>
-                    <div id="device-delivery-start" class="date-chip-readonly">
-                      Starts on delivery
+                <div id="device-renter-actions">
+                  <div class="pricing-highlight-box">
+                    <div class="form-field">
+                      <span class="form-label">Rental start date (confirmed on delivery)</span>
+                      <div id="device-delivery-start" class="date-chip-readonly">
+                        Starts on delivery
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <label class="form-label" for="device-end-date">Expected return end date (15 days – 6 months)</label>
+                      <input id="device-end-date" type="date" class="form-input" />
+                      <span id="device-duration-note" class="body-muted-sm"></span>
+                    </div>
+                    <div class="kv-row">
+                      <span>Rental charge (<span id="device-est-days">15</span> days)</span>
+                      <strong id="device-est-rental">₹0</strong>
+                    </div>
+                    <div class="kv-row">
+                      <span>Refundable security deposit</span>
+                      <strong id="device-deposit">₹0</strong>
+                    </div>
+                    <div class="kv-row">
+                      <span><strong>Total payable (incl. deposit)</strong></span>
+                      <strong id="device-est-total">₹0</strong>
                     </div>
                   </div>
-                  <div class="form-field">
-                    <label class="form-label" for="device-end-date">Expected return end date (15 days – 6 months)</label>
-                    <input id="device-end-date" type="date" class="form-input" />
-                    <span id="device-duration-note" class="body-muted-sm"></span>
+
+                  <button type="button" id="add-to-cart-btn" class="btn-neon-full">
+                    Add to cart
+                  </button>
+
+                  <div class="btn-row-equal">
+                    <button type="button" id="negotiate-btn" class="btn-outline-sm btn-outline-sm--full">
+                      Negotiate
+                    </button>
+                    <button type="button" id="buy-now-btn" class="btn-outline-sm btn-outline-sm--full">
+                      Buy now
+                    </button>
                   </div>
-                  <div class="kv-row">
-                    <span>Rental charge (<span id="device-est-days">15</span> days)</span>
-                    <strong id="device-est-rental">₹0</strong>
-                  </div>
-                  <div class="kv-row">
-                    <span>Refundable security deposit</span>
-                    <strong id="device-deposit">₹0</strong>
-                  </div>
-                  <div class="kv-row">
-                    <span><strong>Total payable (incl. deposit)</strong></span>
-                    <strong id="device-est-total">₹0</strong>
+
+                  <div class="btn-row-equal">
+                    <button type="button" id="make-offer-btn" class="btn-outline-sm btn-outline-sm--full">
+                      Save to wishlist
+                    </button>
+                    <button type="button" id="compare-device-btn" class="btn-outline-sm btn-outline-sm--full">
+                      + Compare
+                    </button>
                   </div>
                 </div>
 
-                <button type="button" id="add-to-cart-btn" class="btn-neon-full">
-                  Add to cart
-                </button>
-
-                <div class="btn-row-equal">
-                  <button type="button" id="negotiate-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Negotiate
-                  </button>
-                  <button type="button" id="buy-now-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Buy now
-                  </button>
-                </div>
-
-                <div class="btn-row-equal">
-                  <button type="button" id="make-offer-btn" class="btn-outline-sm btn-outline-sm--full">
-                    Save to wishlist
-                  </button>
-                  <button type="button" id="compare-device-btn" class="btn-outline-sm btn-outline-sm--full">
-                    + Compare
-                  </button>
+                <div id="device-owner-controls" class="owner-controls-box" hidden>
+                  <p class="eyebrow">Your listing</p>
+                  <p class="body-muted-sm">You own this device. Manage pricing, incoming booking requests, or chats with renters.</p>
+                  <div class="btn-row-equal">
+                    <a href="./account.html?tab=listings" class="btn-neon-sm" style="flex:1;text-align:center">Manage listing</a>
+                    <a href="./account.html?tab=messages" class="btn-outline-sm" style="flex:1;text-align:center">View chats</a>
+                  </div>
+                  <a href="./account.html?tab=listings" class="btn-outline-sm" style="width:100%;text-align:center">View incoming requests</a>
                 </div>
 
                 <div id="device-action-msg" class="status-banner status-banner--success" hidden></div>
@@ -211,30 +223,6 @@
           </div>
         </section>
       </main>
-    </div>
-
-    <!-- Owner Chat Modal -->
-    <div id="device-chat-modal" class="modal-backdrop" hidden>
-      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="device-chat-title">
-        <p class="eyebrow" id="device-chat-eyebrow">Direct message</p>
-        <h2 id="device-chat-title" class="modal-card__title">Chat with owner</h2>
-        <div id="device-chat-history" class="chat-messages"></div>
-        <form id="device-chat-form" class="auth-form" novalidate>
-          <div class="form-field">
-            <label class="form-label" for="device-chat-offer">Optional price offer (₹ / day)</label>
-            <input id="device-chat-offer" type="number" min="1" step="5" class="form-input" placeholder="Leave blank for listed rate" />
-          </div>
-          <div class="form-field">
-            <label class="form-label" for="device-chat-input">Message *</label>
-            <textarea id="device-chat-input" class="form-textarea" placeholder="Ask about accessories, pickup time, or condition..." required></textarea>
-          </div>
-          <div id="device-chat-error" class="status-banner status-banner--error" hidden></div>
-          <div class="modal-card__actions">
-            <button type="submit" class="btn-neon-sm">Send message</button>
-            <button type="button" id="device-chat-close" class="btn-outline-sm">Close</button>
-          </div>
-        </form>
-      </div>
     </div>
 
     <script src="{% static 'script.js' %}"></script>

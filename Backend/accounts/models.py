@@ -128,6 +128,9 @@ class Notification(models.Model):
         blank=True,
         related_name='notifications',
     )
+    conversation_id = models.IntegerField(null=True, blank=True)
+    message_id = models.IntegerField(null=True, blank=True)
+    notification_type = models.CharField(max_length=30, default='GENERAL')
     title = models.CharField(max_length=255)
     price_text = models.CharField(max_length=80, blank=True, default='')
     status = models.CharField(max_length=40, default='New')
@@ -141,8 +144,38 @@ class Notification(models.Model):
         return f"{self.user.email}: {self.title}"
 
 
+class Conversation(models.Model):
+    conversation_id = models.AutoField(primary_key=True)
+    renter = models.ForeignKey(User, on_delete=models.CASCADE, related_name='renter_conversations')
+    lister = models.ForeignKey(User, on_delete=models.CASCADE, related_name='lister_conversations')
+    device = models.ForeignKey(
+        'devices.Device',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='conversations',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('renter', 'lister', 'device')
+        ordering = ['-updated_at', '-conversation_id']
+
+    def __str__(self):
+        dev = self.device.title if self.device else 'General'
+        return f"Conv #{self.conversation_id} ({self.renter.email} <-> {self.lister.email} · {dev})"
+
+
 class ChatMessage(models.Model):
     message_id = models.AutoField(primary_key=True)
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='messages',
+    )
     sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_messages')
     recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_messages')
     device = models.ForeignKey(
@@ -152,9 +185,27 @@ class ChatMessage(models.Model):
         blank=True,
         related_name='chat_messages',
     )
+    message_type = models.CharField(max_length=24, default='TEXT')
     body = models.TextField()
+    original_daily_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     proposed_daily_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    rental_days = models.PositiveIntegerField(null=True, blank=True)
     offer_status = models.CharField(max_length=20, default='NONE')
+    responded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='responded_offers',
+    )
+    responded_at = models.DateTimeField(null=True, blank=True)
+    parent_offer = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='followups',
+    )
     accepted_order_id = models.IntegerField(null=True, blank=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
