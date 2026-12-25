@@ -2658,28 +2658,47 @@ button:disabled {
   }
 }
 
-/* Renter-Owner Chat */
+/* Listing Owner Panel & Unified Marketplace Chat */
+.owner-controls-box {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #a8d5ad;
+  background-color: #f3faf3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .chat-layout {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 300px 1fr;
   gap: 16px;
+  align-items: start;
 }
 
 .chat-threads {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 600px;
+  overflow-y: auto;
 }
 
 .chat-thread-btn {
   text-align: left;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border-nav);
   background-color: #fbfcfa;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-thread-btn:hover {
+  background-color: #f1f7f1;
 }
 
 .chat-thread-btn--active {
@@ -2687,11 +2706,94 @@ button:disabled {
   border-color: #7eb286;
 }
 
+.chat-thread-btn__thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background-color: #eef4ee;
+  flex-shrink: 0;
+}
+
+.chat-thread-btn__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-thread-btn__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-thread-btn__preview {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-unread-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--accent-neon);
+  color: var(--text-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border-nav);
+  border-radius: 12px;
+  background-color: #ffffff;
+  padding: 14px;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-nav);
+  flex-wrap: wrap;
+}
+
+.chat-header__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.chat-header__thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  background-color: #eef4ee;
+  flex-shrink: 0;
+}
+
 .chat-messages {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 290px;
+  gap: 10px;
+  min-height: 260px;
+  max-height: 440px;
   overflow-y: auto;
   padding: 12px;
   border-radius: 10px;
@@ -2700,24 +2802,197 @@ button:disabled {
 }
 
 .chat-bubble {
-  max-width: 82%;
-  padding: 9px 12px;
-  border-radius: 10px;
+  width: fit-content;
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
   background-color: #ffffff;
   border: 1px solid var(--border-nav);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 19px;
   align-self: flex-start;
+  word-break: break-word;
 }
 
 .chat-bubble--mine {
   align-self: flex-end;
+  border-radius: 14px 14px 4px 14px;
   background-color: #e2efe3;
   border-color: #9ec5a3;
 }
 
-@media (max-width: 760px) {
+.chat-bubble__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-bubble__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.negotiation-card {
+  width: min(440px, 92%);
+  padding: 14px;
+  border-radius: 12px;
+  border: 1.5px solid #96c79c;
+  background-color: #ffffff;
+  box-shadow: 0 4px 14px rgba(17, 29, 21, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: flex-start;
+}
+
+.negotiation-card--mine {
+  align-self: flex-end;
+  background-color: #f3faf3;
+}
+
+.negotiation-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.negotiation-card__eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #215732;
+}
+
+.offer-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.offer-status-pill--pending { background: #fff4d6; color: #7a5200; }
+.offer-status-pill--accepted,
+.offer-status-pill--converted { background: #d6f5d8; color: #165926; }
+.offer-status-pill--rejected { background: #fde2e2; color: #8c1d1d; }
+.offer-status-pill--countered { background: #e8eef5; color: #36485e; }
+
+.negotiation-card__price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.negotiation-card__price {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.negotiation-card__orig {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.negotiation-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.negotiation-card__counter-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-nav);
+}
+
+.chat-event-pill {
+  align-self: center;
+  max-width: 90%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: #ebf3ec;
+  border: 1px solid #c9decb;
+  font-size: 12px;
+  color: #21452b;
+  text-align: center;
+}
+
+.chat-msg--highlight {
+  outline: 2px solid var(--accent-neon);
+  box-shadow: 0 0 0 4px rgba(170, 245, 162, 0.35);
+}
+
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.chat-composer__offer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #f3faf3;
+  border: 1px solid var(--border-nav);
+}
+
+.chat-composer__input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.chat-composer__textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 120px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-nav);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.account-item-row--unread {
+  border-color: #7eb286;
+  background-color: #f4faf4;
+}
+
+.account-item-row--clickable {
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
   .chat-layout {
     grid-template-columns: 1fr;
+  }
+
+  .chat-threads {
+    max-height: 220px;
+  }
+
+  .chat-bubble,
+  .negotiation-card {
+    max-width: 96%;
+    width: auto;
   }
 }
