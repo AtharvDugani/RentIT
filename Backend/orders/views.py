@@ -12,8 +12,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import Notification
-from accounts.views import is_admin_user
+from accounts.models import ChatMessage, Notification
+from accounts.views import get_or_create_conversation, is_admin_user
 from delivery.models import Delivery
 from devices.models import Device
 from devices.pricing import (
@@ -32,20 +32,83 @@ PROMO_RATES = {
 }
 
 ESTIMATED_DISPATCH_LEAD_DAYS = 2
-COMMITTED_DEVICE_STATUSES = ('APPROVED', 'CONFIRMED', 'DISPATCHED', 'ACTIVE', 'RETURN_REQUESTED')
+COMMITTED_DEVICE_STATUSES = ('PENDING', 'APPROVED', 'CONFIRMED', 'DISPATCHED', 'ACTIVE', 'RETURN_REQUESTED')
 USER_OPEN_ORDER_STATUSES = ('PENDING', 'APPROVED', 'CONFIRMED', 'DISPATCHED', 'ACTIVE', 'RETURN_REQUESTED')
 
 
 def _check_device_bookable(device, user):
     if device.status != 'ACTIVE':
         return 'This device is no longer active.'
+    if device.owner_id == user.user_id:
+        return 'You cannot rent or purchase your own listed device.'
     if Order.objects.filter(device=device, customer=user, status__in=USER_OPEN_ORDER_STATUSES).exists():
         return f'You already have an active or pending booking for "{device.title}". Manage or cancel it in My rentals.'
     if Order.objects.filter(device=device, status__in=COMMITTED_DEVICE_STATUSES).exists():
-        return f'"{device.title}" is currently booked by another renter or out for delivery.'
+        return f'"{device.title}" is currently booked by another renter or pending approval.'
     if Order.objects.filter(device=device, order_type='SALE', status='COMPLETED').exists():
         return f'"{device.title}" has already been sold.'
     return None
+
+
+def _bookable_error_response(device, user):
+    err = _check_device_bookable(device, user)
+    if not err:
+        return None
+    code = status.HTTP_403_FORBIDDEN if device.owner_id == user.user_id else status.HTTP_409_CONFLICT
+    return Response({'message': err}, status=code)
+
+
+def _record_order_chat_event(
+    renter,
+    device,
+    sender,
+    recipient,
+    body,
+    notify_title,
+    notify_price='',
+    notify_status='Order update',
+    msg_type='RENTAL_EVENT',
+    proposed_daily_rate=None,
+    rental_days=None,
+    order_id=None,
+):
+    if not device or renter.user_id == device.owner_id:
+        Notification.objects.create(
+            user=recipient,
+            device=device,
+            notification_type='RENTAL_EVENT',
+            title=notify_title,
+            price_text=notify_price,
+            status=notify_status,
+        )
+        return None
+
+    conv, _ = get_or_create_conversation(renter, device.owner, device)
+    msg = ChatMessage.objects.create(
+        conversation=conv,
+        sender=sender,
+        recipient=recipient,
+        device=device,
+        message_type=msg_type,
+        body=body[:2000],
+        original_daily_rate=device.rental_price if proposed_daily_rate is not None else None,
+        proposed_daily_rate=proposed_daily_rate,
+        rental_days=rental_days,
+        offer_status='PENDING' if proposed_daily_rate is not None else 'NONE',
+        accepted_order_id=order_id,
+    )
+    conv.save(update_fields=['updated_at'])
+    Notification.objects.create(
+        user=recipient,
+        device=device,
+        conversation_id=conv.conversation_id,
+        message_id=msg.message_id,
+        notification_type='NEGOTIATION' if proposed_daily_rate is not None else 'RENTAL_EVENT',
+        title=notify_title,
+        price_text=notify_price,
+        status=notify_status,
+    )
+    return conv
 
 
 def _resolve_device(ref):
@@ -139,9 +202,9 @@ class OrderListCreateAPIView(APIView):
             )
 
         device = _resolve_device(device_ref)
-        conflict_err = _check_device_bookable(device, request.user)
-        if conflict_err:
-            return Response({'message': conflict_err}, status=status.HTTP_409_CONFLICT)
+        err_resp = _bookable_error_response(device, request.user)
+        if err_resp:
+            return err_resp
 
         order_type = (data.get('order_type') or 'RENTAL').upper()
         if order_type not in ('RENTAL', 'SALE'):
@@ -216,12 +279,24 @@ class OrderListCreateAPIView(APIView):
                     status='Pending Approval',
                 )
                 if device.owner_id != request.user.user_id:
-                    Notification.objects.create(
-                        user=device.owner,
+                    daily_prop = (Decimal(str(order.agreed_price)) / Decimal(days)).quantize(Decimal('0.01')) if prop_dec else None
+                    _record_order_chat_event(
+                        renter=request.user,
                         device=device,
-                        title=f"New rental request for {device.title} ({days}d)",
-                        price_text=f"₹{int(round(float(order.agreed_price))):,}",
-                        status='Action required',
+                        sender=request.user,
+                        recipient=device.owner,
+                        body=(
+                            f"Sent rental request #{order.order_id} for {days} days "
+                            f"(est. return {end_dt.isoformat()}, total ₹{int(round(float(order.agreed_price))):,})."
+                            + (f" Note: {negotiation_note}" if negotiation_note else "")
+                        ),
+                        notify_title=f"New rental request for {device.title} ({days}d)",
+                        notify_price=f"₹{int(round(float(order.agreed_price))):,}",
+                        notify_status='Action required',
+                        msg_type='NEGOTIATION_REQUEST' if daily_prop else 'RENTAL_EVENT',
+                        proposed_daily_rate=daily_prop,
+                        rental_days=days,
+                        order_id=order.order_id,
                     )
             return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
@@ -231,9 +306,9 @@ class OrderListCreateAPIView(APIView):
 
         with transaction.atomic():
             Device.objects.select_for_update().get(pk=device.pk)
-            conflict_err = _check_device_bookable(device, request.user)
-            if conflict_err:
-                return Response({'message': conflict_err}, status=status.HTTP_409_CONFLICT)
+            err_resp = _bookable_error_response(device, request.user)
+            if err_resp:
+                return err_resp
 
             order = Order.objects.create(
                 device=device,
@@ -262,9 +337,21 @@ class OrderListCreateAPIView(APIView):
             Notification.objects.create(
                 user=request.user,
                 device=device,
+                notification_type='RENTAL_EVENT',
                 title=f"{device.title}: Order placed",
                 price_text=f"₹{int(round(float(sale_price))):,}",
                 status='Confirmed',
+            )
+            _record_order_chat_event(
+                renter=request.user,
+                device=device,
+                sender=request.user,
+                recipient=device.owner,
+                body=f"Placed purchase order #{order.order_id} for {device.title} (₹{int(round(float(sale_price))):,}).",
+                notify_title=f"New purchase order #{order.order_id} for {device.title}",
+                notify_price=f"₹{int(round(float(sale_price))):,}",
+                notify_status='Confirmed',
+                order_id=order.order_id,
             )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
@@ -371,7 +458,8 @@ def _execute_prepared_checkout(user, summary, payment_method='GATEWAY', gateway_
         seen_device_ids.add(dev.pk)
         conflict_err = _check_device_bookable(dev, user)
         if conflict_err:
-            return None, (conflict_err, status.HTTP_409_CONFLICT)
+            code = status.HTTP_403_FORBIDDEN if dev.owner_id == user.user_id else status.HTTP_409_CONFLICT
+            return None, (conflict_err, code)
 
     wallet_used = Decimal('0.00')
     if summary['use_wallet'] and user.wallet_balance > 0:
@@ -453,12 +541,18 @@ def _execute_prepared_checkout(user, summary, payment_method='GATEWAY', gateway_
             status='Pending Approval' if item['order_type'] == 'RENTAL' else 'Confirmed',
         )
         if item['device'].owner_id != user.user_id:
-            Notification.objects.create(
-                user=item['device'].owner,
+            order_desc = 'purchase' if item['order_type'] == 'SALE' else f"{item['days']}-day rental"
+            _record_order_chat_event(
+                renter=user,
                 device=item['device'],
-                title=f"Booking request for {item['device'].title} (Order #{order.order_id})",
-                price_text=f"₹{int(round(float(item['rental_charge']))):,}",
-                status='Action required',
+                sender=user,
+                recipient=item['device'].owner,
+                body=f"Placed {order_desc} order #{order.order_id} (₹{int(round(float(item['rental_charge']))):,}).",
+                notify_title=f"Booking request for {item['device'].title} (Order #{order.order_id})",
+                notify_price=f"₹{int(round(float(item['rental_charge']))):,}",
+                notify_status='Action required',
+                rental_days=item['days'] if item['order_type'] == 'RENTAL' else None,
+                order_id=order.order_id,
             )
         created_orders.append(order.order_id)
 
@@ -520,9 +614,9 @@ class CheckoutInitiateAPIView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
             seen_ids.add(dev.pk)
-            conflict_err = _check_device_bookable(dev, request.user)
-            if conflict_err:
-                return Response({'message': conflict_err}, status=status.HTTP_409_CONFLICT)
+            err_resp = _bookable_error_response(dev, request.user)
+            if err_resp:
+                return err_resp
 
         method = (request.data.get('payment_method') or 'UPI').strip().upper()
         if method not in ('UPI', 'NETBANKING', 'CARD_TOKENIZED', 'WALLET'):
@@ -793,12 +887,16 @@ class OrderActionAPIView(APIView):
                         price_text=f"Order #{comp.order_id}",
                         status='Declined',
                     )
-                Notification.objects.create(
-                    user=order.customer,
+                _record_order_chat_event(
+                    renter=order.customer,
                     device=order.device,
-                    title=f"{order.device.title}: Owner approved your request",
-                    price_text=f"Order #{order.order_id}",
-                    status='Approved',
+                    sender=request.user,
+                    recipient=order.customer,
+                    body=f"Owner approved Order #{order.order_id} for {order.device.title}. Preparing dispatch.",
+                    notify_title=f"{order.device.title}: Owner approved your request",
+                    notify_price=f"Order #{order.order_id}",
+                    notify_status='Approved',
+                    order_id=order.order_id,
                 )
 
             elif action == 'cancel':
@@ -814,12 +912,16 @@ class OrderActionAPIView(APIView):
                     cust.wallet_balance = (cust.wallet_balance + order.wallet_used).quantize(Decimal('0.01'))
                     cust.save(update_fields=['wallet_balance'])
                     _record_wallet_tx(cust, order, 'REVERSAL', order.wallet_used, 'WALLET', f'Refund for cancelled Order #{order.order_id}')
-                Notification.objects.create(
-                    user=order.customer,
+                _record_order_chat_event(
+                    renter=order.customer,
                     device=order.device,
-                    title=f"{order.device.title}: Booking cancelled",
-                    price_text=f"Order #{order.order_id}",
-                    status='Cancelled',
+                    sender=request.user,
+                    recipient=order.device.owner if request.user.user_id == order.customer_id else order.customer,
+                    body=f"Booking Order #{order.order_id} for {order.device.title} was cancelled.",
+                    notify_title=f"{order.device.title}: Booking cancelled",
+                    notify_price=f"Order #{order.order_id}",
+                    notify_status='Cancelled',
+                    order_id=order.order_id,
                 )
 
             elif action == 'reject':
@@ -835,12 +937,16 @@ class OrderActionAPIView(APIView):
                     cust.wallet_balance = (cust.wallet_balance + order.wallet_used).quantize(Decimal('0.01'))
                     cust.save(update_fields=['wallet_balance'])
                     _record_wallet_tx(cust, order, 'REVERSAL', order.wallet_used, 'WALLET', f'Refund for rejected Order #{order.order_id}')
-                Notification.objects.create(
-                    user=order.customer,
+                _record_order_chat_event(
+                    renter=order.customer,
                     device=order.device,
-                    title=f"{order.device.title}: Booking request declined",
-                    price_text=f"Order #{order.order_id}",
-                    status='Rejected',
+                    sender=request.user,
+                    recipient=order.customer,
+                    body=f"Booking request Order #{order.order_id} for {order.device.title} was declined by owner.",
+                    notify_title=f"{order.device.title}: Booking request declined",
+                    notify_price=f"Order #{order.order_id}",
+                    notify_status='Rejected',
+                    order_id=order.order_id,
                 )
 
             elif action == 'dispatch':
