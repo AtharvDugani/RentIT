@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="100%" role="img" aria-label="RentIt Implementation Status and Future Roadmap">
+  <defs>
+    <linearGradient id="rmBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1511"/>
+      <stop offset="100%" stop-color="#131f19"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @keyframes pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
+      .dot-live { animation: pulse 2.2s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="338" rx="20" fill="url(#rmBg)" stroke="#25352d" stroke-width="1.5"/>
+
+  <text x="36" y="40" class="mono" font-size="11.5" letter-spacing="1.4" fill="#aaf5a2">TRANSPARENT ENGINEERING ROADMAP</text>
+  <text x="1164" y="40" text-anchor="end" class="mono" font-size="11" fill="#7c9486">VERIFIED AGAINST CODEBASE</text>
+
+  <!-- Column 1: Completed -->
+  <g transform="translate(36, 62)">
+    <rect width="360" height="248" rx="16" fill="#15241d" stroke="#aaf5a2" stroke-opacity="0.65"/>
+    <circle cx="26" cy="28" r="5" fill="#aaf5a2" class="dot-live"/>
+    <text x="40" y="32" class="mono" font-size="11.5" font-weight="700" fill="#aaf5a2">SHIPPED IN CODEBASE</text>
+
+    <text x="20" y="64" class="sans" font-size="12.5" fill="#f1f7f2">✓ Session + JWT Auth &amp; 3-Tier RBAC</text>
+    <text x="20" y="88" class="sans" font-size="12.5" fill="#f1f7f2">✓ Search, Price Tiers &amp; Same-Cat Compare</text>
+    <text x="20" y="112" class="sans" font-size="12.5" fill="#f1f7f2">✓ Fair Pricing Engine &amp; 3-Photo Upload</text>
+    <text x="20" y="136" class="sans" font-size="12.5" fill="#f1f7f2">✓ Setup Bundles &amp; Promo Codes</text>
+    <text x="20" y="160" class="sans" font-size="12.5" fill="#f1f7f2">✓ Unified Chat, Offers &amp; Counteroffers</text>
+    <text x="20" y="184" class="sans" font-size="12.5" fill="#f1f7f2">✓ Wallet Ledger &amp; Deposit Settlement</text>
+    <text x="20" y="208" class="sans" font-size="12.5" fill="#f1f7f2">✓ Delivery-Triggered Rental Dates</text>
+    <text x="20" y="232" class="sans" font-size="12.5" fill="#f1f7f2">✓ Admin CMS &amp; 40 Automated Tests</text>
+  </g>
+
+  <!-- Column 2: Partial / Simulated -->
+  <g transform="translate(420, 62)">
+    <rect width="360" height="248" rx="16" fill="#15221c" stroke="#facc15" stroke-opacity="0.45"/>
+    <circle cx="26" cy="28" r="5" fill="#fde047"/>
+    <text x="40" y="32" class="mono" font-size="11.5" font-weight="700" fill="#fde047">IMPLEMENTED · SIMULATED FALLBACK</text>
+
+    <text x="20" y="66" class="sans" font-size="12.5" font-weight="600" fill="#f1f7f2">◐ Payment Gateway</text>
+    <text x="34" y="84" class="sans" font-size="11.5" fill="#b3c5ba">Uses Razorpay keys when set; falls back</text>
+    <text x="34" y="99" class="sans" font-size="11.5" fill="#b3c5ba">to HMAC-signed test gateway locally.</text>
+
+    <text x="20" y="128" class="sans" font-size="12.5" font-weight="600" fill="#f1f7f2">◐ Delivery &amp; Google Sign-In</text>
+    <text x="34" y="146" class="sans" font-size="11.5" fill="#b3c5ba">Internal TRK-tracking &amp; Demo Sign-In</text>
+    <text x="34" y="161" class="sans" font-size="11.5" fill="#b3c5ba">preview modal without live OAuth/carrier API.</text>
+
+    <text x="20" y="190" class="sans" font-size="12.5" font-weight="600" fill="#f1f7f2">◐ KYC Status &amp; Owner Ratings</text>
+    <text x="34" y="208" class="sans" font-size="11.5" fill="#b3c5ba">kyc_status &amp; owner_rating exist in schema,</text>
+    <text x="34" y="223" class="sans" font-size="11.5" fill="#b3c5ba">awaiting user upload &amp; review submission UI.</text>
+  </g>
+
+  <!-- Column 3: Planned -->
+  <g transform="translate(804, 62)">
+    <rect width="360" height="248" rx="16" fill="#14201b" stroke="#385446"/>
+    <circle cx="26" cy="28" r="5" fill="#93c5fd"/>
+    <text x="40" y="32" class="mono" font-size="11.5" font-weight="700" fill="#93c5fd">PLANNED ROADMAP</text>
+
+    <text x="20" y="66" class="sans" font-size="12.5" fill="#f1f7f2">○ Document KYC Upload &amp; Verification</text>
+    <text x="20" y="96" class="sans" font-size="12.5" fill="#f1f7f2">○ Post-Rental Reviews &amp; Ratings (reviews/)</text>
+    <text x="20" y="126" class="sans" font-size="12.5" fill="#f1f7f2">○ Real-Time WebSockets (Django Channels)</text>
+    <text x="20" y="156" class="sans" font-size="12.5" fill="#f1f7f2">○ Multi-Party Dispute &amp; Escrow Hold Flow</text>
+    <text x="20" y="186" class="sans" font-size="12.5" fill="#f1f7f2">○ Live Shipping Courier Webhooks</text>
+    <text x="20" y="216" class="sans" font-size="12.5" fill="#f1f7f2">○ SMTP Transactional Email Delivery</text>
+  </g>
+</svg>
