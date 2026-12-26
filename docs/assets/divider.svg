@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="100%" role="presentation">
+  <defs>
+    <linearGradient id="divLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#326244" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#3e7853" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#aaf5a2" stop-opacity="0.95"/>
+      <stop offset="78%" stop-color="#3e7853" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#326244" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="pulseDot" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#aaf5a2" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#aaf5a2" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#aaf5a2" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      @keyframes sweep {
+        0% { transform: translateX(-240px); }
+        100% { transform: translateX(1240px); }
+      }
+      .sweeper { animation: sweep 4.5s ease-in-out infinite; }
+    </style>
+  </defs>
+  <line x1="20" y1="14" x2="1180" y2="14" stroke="url(#divLine)" stroke-width="1.6"/>
+  <rect x="0" y="12.5" width="180" height="3" rx="1.5" fill="url(#pulseDot)" class="sweeper"/>
+  <circle cx="600" cy="14" r="4.5" fill="#101815" stroke="#aaf5a2" stroke-width="1.6"/>
+</svg>

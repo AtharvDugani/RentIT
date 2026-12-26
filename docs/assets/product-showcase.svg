@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" width="100%" role="img" aria-label="RentIt Device Categories and Fair Pricing Showcase">
+  <defs>
+    <linearGradient id="boardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1511"/>
+      <stop offset="100%" stop-color="#131f19"/>
+    </linearGradient>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#18261f"/>
+      <stop offset="100%" stop-color="#121d17"/>
+    </linearGradient>
+    <linearGradient id="projBeam" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#aaf5a2" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#aaf5a2" stop-opacity="0.0"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @keyframes bob1 { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+      @keyframes bob2 { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+      @keyframes beamPulse { 0%,100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+      @keyframes slideDot {
+        0% { transform: translateX(0px); }
+        50% { transform: translateX(620px); }
+        100% { transform: translateX(0px); }
+      }
+      .b1 { animation: bob1 5s ease-in-out infinite; }
+      .b2 { animation: bob2 5.5s ease-in-out infinite 0.5s; }
+      .b3 { animation: bob1 5.2s ease-in-out infinite 1s; }
+      .b4 { animation: bob2 5.8s ease-in-out infinite 1.5s; }
+      .beam { animation: beamPulse 3.6s ease-in-out infinite; }
+      .curve-dot { animation: slideDot 9s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="408" rx="20" fill="url(#boardBg)" stroke="#25352d" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="mono" font-size="11.5" letter-spacing="1.4" fill="#aaf5a2">CATALOG SHOWCASE · 4 HARDWARE CATEGORIES · 12 SEEDED FLAGSHIPS</text>
+  <text x="1164" y="42" text-anchor="end" class="mono" font-size="11.5" fill="#7c9486">RENT (15–180D) OR BUY OUTRIGHT</text>
+
+  <!-- Card 1: Laptops -->
+  <g transform="translate(36, 64)">
+    <rect width="266" height="236" rx="16" fill="url(#cardBg)" stroke="#2c4135"/>
+    <rect x="16" y="16" width="234" height="114" rx="11" fill="#0f1814" stroke="#22342b"/>
+    <g transform="translate(66, 34)"><g class="b1">
+      <rect x="14" y="4" width="106" height="62" rx="5" fill="#1d2b24" stroke="#aaf5a2" stroke-opacity="0.55" stroke-width="1.3"/>
+      <rect x="20" y="10" width="94" height="50" rx="2" fill="#234232"/>
+      <path d="M 24 44 Q 55 24 85 38 T 112 22" fill="none" stroke="#aaf5a2" stroke-width="1.8"/>
+      <polygon points="8,68 126,68 136,78 0,78" fill="#899c91"/>
+    </g></g>
+    <text x="18" y="156" class="mono" font-size="10.5" letter-spacing="1" fill="#aaf5a2">LAPTOPS</text>
+    <text x="18" y="179" class="sans" font-size="18" font-weight="700" fill="#f1f7f2">Work &amp; Creator Rigs</text>
+    <text x="18" y="200" class="sans" font-size="12.5" fill="#b3c5ba">MacBook Air M3 · ThinkPad X1 · ROG G14</text>
+    <text x="18" y="222" class="mono" font-size="12" font-weight="500" fill="#f1f7f2">From ₹235/day <tspan fill="#7c9486">· 16 GB · SSD</tspan></text>
+  </g>
+
+  <!-- Card 2: Cameras -->
+  <g transform="translate(323, 64)">
+    <rect width="266" height="236" rx="16" fill="url(#cardBg)" stroke="#2c4135"/>
+    <rect x="16" y="16" width="234" height="114" rx="11" fill="#0f1814" stroke="#22342b"/>
+    <g transform="translate(76, 36)"><g class="b2">
+      <rect x="8" y="14" width="98" height="60" rx="8" fill="#202b26" stroke="#627b6d" stroke-width="1.4"/>
+      <path d="M 38 14 L 46 3 L 70 3 L 78 14 Z" fill="#293831" stroke="#627b6d" stroke-width="1.2"/>
+      <circle cx="62" cy="44" r="22" fill="#111915" stroke="#aaf5a2" stroke-opacity="0.7" stroke-width="1.6"/>
+      <circle cx="62" cy="44" r="13" fill="#1c2f25" stroke="#4d6858"/>
+      <circle cx="57" cy="39" r="3.5" fill="#aaf5a2" opacity="0.5"/>
+      <circle cx="22" cy="24" r="2.5" fill="#aaf5a2"/>
+    </g></g>
+    <text x="18" y="156" class="mono" font-size="10.5" letter-spacing="1" fill="#aaf5a2">CAMERAS</text>
+    <text x="18" y="179" class="sans" font-size="18" font-weight="700" fill="#f1f7f2">Full-Frame &amp; Cinema</text>
+    <text x="18" y="200" class="sans" font-size="12.5" fill="#b3c5ba">Sony a7 IV · Canon R6 II · Fujifilm X-T5</text>
+    <text x="18" y="222" class="mono" font-size="12" font-weight="500" fill="#f1f7f2">From ₹365/day <tspan fill="#7c9486">· 4K 60p</tspan></text>
+  </g>
+
+  <!-- Card 3: Gaming Consoles -->
+  <g transform="translate(610, 64)">
+    <rect width="266" height="236" rx="16" fill="url(#cardBg)" stroke="#2c4135"/>
+    <rect x="16" y="16" width="234" height="114" rx="11" fill="#0f1814" stroke="#22342b"/>
+    <g transform="translate(76, 30)"><g class="b3">
+      <path d="M 16 6 L 44 2 L 46 78 L 12 78 Z" fill="#e5ece8" stroke="#859a8e"/>
+      <rect x="24" y="6" width="14" height="72" fill="#131c18"/>
+      <line x1="25" y1="10" x2="25" y2="72" stroke="#aaf5a2" stroke-width="2"/>
+      <!-- Controller -->
+      <path d="M 56 44 C 58 36, 66 34, 72 36 L 86 36 C 92 34, 100 36, 102 44 L 106 66 C 107 72, 100 76, 94 70 L 86 60 L 72 60 L 64 70 C 58 76, 51 72, 52 66 Z" fill="#e5ece8" stroke="#859a8e"/>
+      <rect x="70" y="40" width="18" height="10" rx="2" fill="#16211c"/>
+      <line x1="70" y1="42" x2="88" y2="42" stroke="#aaf5a2" stroke-width="1.4"/>
+    </g></g>
+    <text x="18" y="156" class="mono" font-size="10.5" letter-spacing="1" fill="#aaf5a2">GAMING CONSOLES</text>
+    <text x="18" y="179" class="sans" font-size="18" font-weight="700" fill="#f1f7f2">4K 120Hz &amp; Handheld</text>
+    <text x="18" y="200" class="sans" font-size="12.5" fill="#b3c5ba">PlayStation 5 · Xbox Series X · Switch OLED</text>
+    <text x="18" y="222" class="mono" font-size="12" font-weight="500" fill="#f1f7f2">From ₹80/day <tspan fill="#7c9486">· Controllers incl.</tspan></text>
+  </g>
+
+  <!-- Card 4: Projectors -->
+  <g transform="translate(897, 64)">
+    <rect width="267" height="236" rx="16" fill="url(#cardBg)" stroke="#2c4135"/>
+    <rect x="16" y="16" width="235" height="114" rx="11" fill="#0f1814" stroke="#22342b"/>
+    <g transform="translate(46, 40)"><g class="b4">
+      <polygon points="104,34 196,4 196,68 104,44" fill="url(#projBeam)" class="beam"/>
+      <rect x="8" y="22" width="96" height="38" rx="7" fill="#dce5df" stroke="#7d9286" stroke-width="1.2"/>
+      <rect x="18" y="30" width="38" height="8" rx="2" fill="#2b3c33"/>
+      <circle cx="86" cy="40" r="13" fill="#17241d" stroke="#aaf5a2" stroke-width="1.4"/>
+      <circle cx="86" cy="40" r="6" fill="#aaf5a2" fill-opacity="0.45"/>
+    </g></g>
+    <text x="18" y="156" class="mono" font-size="10.5" letter-spacing="1" fill="#aaf5a2">PROJECTORS</text>
+    <text x="18" y="179" class="sans" font-size="18" font-weight="700" fill="#f1f7f2">Cinema &amp; Pitch Decks</text>
+    <text x="18" y="200" class="sans" font-size="12.5" fill="#b3c5ba">Epson 1080 · BenQ TH575 · Nebula Capsule</text>
+    <text x="18" y="222" class="mono" font-size="12" font-weight="500" fill="#f1f7f2">From ₹110/day <tspan fill="#7c9486">· Full HD · 3800 lm</tspan></text>
+  </g>
+
+  <!-- Bottom Duration Yield Bar -->
+  <g transform="translate(36, 320)">
+    <rect width="1128" height="66" rx="12" fill="#15221b" stroke="#283d32"/>
+    <text x="22" y="29" class="sans" font-size="13.5" font-weight="700" fill="#f1f7f2">Dynamic Duration Curve</text>
+    <text x="22" y="48" class="mono" font-size="11" fill="#b3c5ba">Non-linear multiplier caps costs below 60% of device value</text>
+
+    <!-- Slider Track -->
+    <line x1="450" y1="33" x2="1070" y2="33" stroke="#294034" stroke-width="4" stroke-linecap="round"/>
+    <line x1="450" y1="33" x2="1070" y2="33" stroke="#aaf5a2" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 6"/>
+    <circle cx="450" cy="33" r="5" fill="#aaf5a2"/>
+    <circle cx="630" cy="33" r="5" fill="#aaf5a2"/>
+    <circle cx="850" cy="33" r="5" fill="#aaf5a2"/>
+    <circle cx="1070" cy="33" r="5" fill="#aaf5a2"/>
+    <circle cx="450" cy="33" r="8" fill="#aaf5a2" fill-opacity="0.35" class="curve-dot"/>
+
+    <text x="450" y="54" text-anchor="middle" class="mono" font-size="10.5" fill="#f1f7f2">15d (0.58x mo)</text>
+    <text x="630" y="54" text-anchor="middle" class="mono" font-size="10.5" fill="#f1f7f2">30d (1.0x base)</text>
+    <text x="850" y="54" text-anchor="middle" class="mono" font-size="10.5" fill="#aaf5a2">90d (-8% rate)</text>
+    <text x="1070" y="54" text-anchor="middle" class="mono" font-size="10.5" fill="#aaf5a2">180d (-18% rate)</text>
+  </g>
+</svg>
