@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 370" width="100%" role="img" aria-label="In-Chat Negotiation and Order Lifecycle State Machine">
+  <defs>
+    <linearGradient id="nlBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1511"/>
+      <stop offset="100%" stop-color="#131f19"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @keyframes flowDash { to { stroke-dashoffset: -36; } }
+      @keyframes cardPulse {
+        0%, 100% { opacity: 0.85; transform: translateY(0); }
+        50% { opacity: 1; transform: translateY(-2px); }
+      }
+      @keyframes badgeBeat {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+      .dash { stroke-dasharray: 5 7; animation: flowDash 2s linear infinite; }
+      .c-pulse { animation: cardPulse 4.5s ease-in-out infinite; }
+      .beat { animation: badgeBeat 2.4s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="368" rx="20" fill="url(#nlBg)" stroke="#25352d" stroke-width="1.5"/>
+
+  <!-- Left Panel: Unified Chat & Price Negotiation Flow -->
+  <g transform="translate(32, 28)">
+    <text x="0" y="14" class="mono" font-size="11.5" letter-spacing="1.2" fill="#aaf5a2">NEGOTIATION ENGINE · /api/chat/*</text>
+    <text x="0" y="38" class="sans" font-size="17" font-weight="700" fill="#f1f7f2">Structured Offer &amp; Counteroffer Thread</text>
+
+    <rect x="0" y="54" width="538" height="258" rx="14" fill="#14211b" stroke="#283d32"/>
+
+    <!-- Bubble 1: Renter Offer -->
+    <g transform="translate(18, 72)"><g class="c-pulse">
+      <rect width="318" height="72" rx="11" fill="#1c2f25" stroke="#3b5e4b"/>
+      <text x="14" y="21" class="mono" font-size="10" letter-spacing="0.8" fill="#aaf5a2">NEGOTIATION_REQUEST · RENTER</text>
+      <rect x="242" y="9" width="62" height="18" rx="9" fill="#3a3319" stroke="#facc15" stroke-opacity="0.55"/>
+      <text x="273" y="21" text-anchor="middle" class="mono" font-size="9.5" fill="#fde047">PENDING</text>
+      <text x="14" y="45" class="sans" font-size="17" font-weight="700" fill="#f1f7f2">₹220 / day <tspan font-size="11.5" font-weight="400" fill="#b3c5ba">vs ₹245/d · 30 days</tspan></text>
+      <text x="14" y="62" class="sans" font-size="11" fill="#b3c5ba">"Planning a 30-day sprint — can we do ₹220/d?"</text>
+    </g></g>
+
+    <!-- Connector -->
+    <path d="M 336 108 L 372 108 L 372 162 L 220 162" fill="none" stroke="#6ee7b7" stroke-width="1.6" class="dash"/>
+
+    <!-- Bubble 2: Owner Counter / Accept -->
+    <g transform="translate(200, 158)">
+      <rect width="320" height="72" rx="11" fill="#172820" stroke="#aaf5a2" stroke-opacity="0.7"/>
+      <text x="14" y="21" class="mono" font-size="10" letter-spacing="0.8" fill="#6ee7b7">OFFER_ACCEPTED · LISTER</text>
+      <rect x="236" y="9" width="70" height="18" rx="9" fill="#183823" stroke="#aaf5a2"/>
+      <text x="271" y="21" text-anchor="middle" class="mono" font-size="9.5" fill="#aaf5a2">ACCEPTED</text>
+      <text x="14" y="45" class="sans" font-size="16" font-weight="700" fill="#aaf5a2">₹220 / day Locked</text>
+      <text x="14" y="62" class="sans" font-size="11" fill="#b3c5ba">Accept · Reject · or Counteroffer persisted in SQL</text>
+    </g>
+
+    <!-- Action Bar: One-click Place Order -->
+    <g transform="translate(18, 248)">
+      <rect width="502" height="46" rx="10" fill="#0f1814" stroke="#314b3d"/>
+      <text x="16" y="27" class="mono" font-size="11.5" fill="#b3c5ba">POST /api/chat/place-order → Converts offer to Order</text>
+      <rect x="372" y="8" width="118" height="30" rx="8" fill="#aaf5a2" class="beat"/>
+      <text x="431" y="27" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#101815">Place Order →</text>
+    </g>
+  </g>
+
+  <!-- Vertical Divider -->
+  <line x1="600" y1="30" x2="600" y2="340" stroke="#24372d" stroke-width="1.2"/>
+
+  <!-- Right Panel: Order & Security Deposit State Machine -->
+  <g transform="translate(630, 28)">
+    <text x="0" y="14" class="mono" font-size="11.5" letter-spacing="1.2" fill="#aaf5a2">ORDER &amp; DEPOSIT LIFECYCLE · orders/views.py</text>
+    <text x="0" y="38" class="sans" font-size="17" font-weight="700" fill="#f1f7f2">Delivery-Triggered Rental State Machine</text>
+
+    <!-- Animated Flow Lines -->
+    <line x1="90" y1="100" x2="465" y2="100" stroke="#274033" stroke-width="2.5"/>
+    <line x1="90" y1="100" x2="465" y2="100" stroke="#aaf5a2" stroke-width="1.8" class="dash"/>
+    <path d="M 465 100 L 465 182 L 90 182" fill="none" stroke="#274033" stroke-width="2.5"/>
+    <path d="M 465 100 L 465 182 L 90 182" fill="none" stroke="#aaf5a2" stroke-width="1.8" class="dash"/>
+
+    <!-- Row 1 States -->
+    <g transform="translate(0, 74)">
+      <rect width="154" height="54" rx="11" fill="#17251e" stroke="#345041"/>
+      <text x="14" y="23" class="mono" font-size="11" font-weight="700" fill="#fde047">PENDING</text>
+      <text x="14" y="40" class="sans" font-size="11" fill="#b3c5ba">Awaiting owner OK</text>
+    </g>
+
+    <g transform="translate(188, 74)">
+      <rect width="154" height="54" rx="11" fill="#17251e" stroke="#345041"/>
+      <text x="14" y="23" class="mono" font-size="11" font-weight="700" fill="#aaf5a2">APPROVED</text>
+      <text x="14" y="40" class="sans" font-size="11" fill="#b3c5ba">Auto-declines rivals</text>
+    </g>
+
+    <g transform="translate(376, 74)">
+      <rect width="162" height="54" rx="11" fill="#17251e" stroke="#345041"/>
+      <text x="14" y="23" class="mono" font-size="11" font-weight="700" fill="#6ee7b7">DISPATCHED</text>
+      <text x="14" y="40" class="sans" font-size="11" fill="#b3c5ba">Tracking TRK-xxxxx</text>
+    </g>
+
+    <!-- Row 2 States (Right to Left flow) -->
+    <g transform="translate(376, 156)">
+      <rect width="162" height="58" rx="11" fill="#192e23" stroke="#aaf5a2" stroke-width="1.4"/>
+      <text x="14" y="23" class="mono" font-size="11" font-weight="700" fill="#aaf5a2">ACTIVE</text>
+      <text x="14" y="39" class="sans" font-size="11" fill="#f1f7f2">Clock starts on delivery</text>
+      <text x="14" y="52" class="mono" font-size="9.5" fill="#7c9486">start_date set here</text>
+    </g>
+
+    <g transform="translate(188, 156)">
+      <rect width="154" height="58" rx="11" fill="#17251e" stroke="#345041"/>
+      <text x="14" y="23" class="mono" font-size="10.5" font-weight="700" fill="#93c5fd">RETURN_REQ</text>
+      <text x="14" y="40" class="sans" font-size="11" fill="#b3c5ba">TO_OWNER delivery</text>
+      <text x="14" y="52" class="mono" font-size="9.5" fill="#7c9486">logged in Delivery</text>
+    </g>
+
+    <g transform="translate(0, 156)">
+      <rect width="154" height="58" rx="11" fill="#17251e" stroke="#aaf5a2" stroke-opacity="0.8"/>
+      <text x="14" y="23" class="mono" font-size="11" font-weight="700" fill="#aaf5a2">COMPLETED</text>
+      <text x="14" y="40" class="sans" font-size="11" fill="#f1f7f2">Deposit settled to</text>
+      <text x="14" y="52" class="mono" font-size="9.5" fill="#aaf5a2">user.wallet_balance</text>
+    </g>
+
+    <!-- Bottom Guards Box -->
+    <g transform="translate(0, 238)">
+      <rect width="538" height="74" rx="12" fill="#14211b" stroke="#283d32"/>
+      <text x="16" y="25" class="mono" font-size="11" font-weight="700" fill="#f1f7f2">CONCURRENCY &amp; REVERSAL GUARDS</text>
+      <text x="16" y="45" class="sans" font-size="12" fill="#b3c5ba">• select_for_update() prevents double-booking the same physical device</text>
+      <text x="16" y="63" class="sans" font-size="12" fill="#b3c5ba">• CANCELLED / REJECTED orders automatically credit wallet_used back</text>
+    </g>
+  </g>
+</svg>
