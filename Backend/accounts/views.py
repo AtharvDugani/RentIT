@@ -573,7 +573,7 @@ def _respond_to_offer(user, message_id, action, counter_price_raw=None, note='')
 
     with transaction.atomic():
         msg = get_object_or_404(
-            ChatMessage.objects.select_for_update().select_related('sender', 'recipient', 'device', 'conversation'),
+            ChatMessage.objects.select_for_update().select_related('sender', 'recipient'),
             pk=message_id,
         )
         if msg.proposed_daily_rate is None:
@@ -940,7 +940,7 @@ class ChatPlaceOrderAPIView(APIView):
 
         with transaction.atomic():
             msg = get_object_or_404(
-                ChatMessage.objects.select_for_update().select_related('sender', 'recipient', 'device', 'conversation'),
+                ChatMessage.objects.select_for_update().select_related('sender', 'recipient'),
                 pk=message_id,
             )
             if msg.offer_status != 'ACCEPTED' or msg.proposed_daily_rate is None:
