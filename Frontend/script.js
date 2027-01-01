@@ -4166,6 +4166,12 @@ function initAccountPage() {
         return;
       }
 
+      function computeThreadsSig(list) {
+        return (list || [])
+          .map((t) => `${t.thread_id}:${t.unread_count}:${(t.messages || []).map((m) => `${m.message_id}-${m.offer_status}-${m.accepted_order_id || ''}`).join(',')}`)
+          .join('|');
+      }
+
       const renterThreads = chatThreads.filter((t) => t.perspective !== 'owner');
       const ownerThreads = chatThreads.filter((t) => t.perspective === 'owner');
       const visibleThreads =
@@ -4181,31 +4187,37 @@ function initAccountPage() {
         chatThreads[0];
       activeThreadId = activeThread.thread_id;
 
-      const renderThreadBtn = (t) => `
-        <button type="button" class="chat-thread-btn${t.thread_id === activeThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
-          <img src="${escapeHtml(sanitizeUrl(t.device_image || './assets/product-macbook-air.png'))}" alt="${escapeHtml(t.device_title)}" class="chat-thread-btn__thumb" />
-          <div class="chat-thread-btn__body">
-            <div class="chat-thread-btn__top">
-              <strong style="font-size:13px">${escapeHtml(t.peer_name)}</strong>
-              ${t.unread_count > 0 ? `<span class="chat-unread-pill">${t.unread_count}</span>` : `<span class="body-muted-sm" style="font-size:11px">${escapeHtml(formatMsgTimestamp(t.last_activity))}</span>`}
+      const buildChatSidebarHtml = (threads, currentThread) => {
+        const rList = threads.filter((t) => t.perspective !== 'owner');
+        const oList = threads.filter((t) => t.perspective === 'owner');
+        const vis =
+          activeChatFilter === 'renter' ? rList : activeChatFilter === 'owner' ? oList : threads;
+        const renderBtn = (t) => `
+          <button type="button" class="chat-thread-btn${t.thread_id === currentThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
+            <img src="${escapeHtml(sanitizeUrl(t.device_image || './assets/product-macbook-air.png'))}" alt="${escapeHtml(t.device_title)}" class="chat-thread-btn__thumb" />
+            <div class="chat-thread-btn__body">
+              <div class="chat-thread-btn__top">
+                <strong style="font-size:13px">${escapeHtml(t.peer_name)}</strong>
+                ${t.unread_count > 0 ? `<span class="chat-unread-pill">${t.unread_count}</span>` : `<span class="body-muted-sm" style="font-size:11px">${escapeHtml(formatMsgTimestamp(t.last_activity))}</span>`}
+              </div>
+              <div style="font-size:12px;font-weight:600">${escapeHtml(t.device_title)}</div>
+              <div class="chat-thread-btn__preview">${escapeHtml(t.last_message || '')}</div>
             </div>
-            <div style="font-size:12px;font-weight:600">${escapeHtml(t.device_title)}</div>
-            <div class="chat-thread-btn__preview">${escapeHtml(t.last_message || '')}</div>
-          </div>
-        </button>
-      `;
+          </button>
+        `;
+        if (activeChatFilter === 'all') {
+          return `
+            <p class="eyebrow" style="margin-top:2px">Renting / Buying (${rList.length})</p>
+            ${rList.length ? rList.map(renderBtn).join('') : '<p class="body-muted-sm">No renter or buyer chats yet.</p>'}
+            <p class="eyebrow" style="margin-top:10px">Rented Out / Selling (${oList.length})</p>
+            ${oList.length ? oList.map(renderBtn).join('') : '<p class="body-muted-sm">No incoming inquiries on your listings yet.</p>'}
+          `;
+        }
+        return vis.length ? vis.map(renderBtn).join('') : '<p class="body-muted-sm">No conversations in this section yet.</p>';
+      };
 
-      const sidebarHtml =
-        activeChatFilter === 'all'
-          ? `
-            <p class="eyebrow" style="margin-top:2px">Renting / Buying (${renterThreads.length})</p>
-            ${renterThreads.length ? renterThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No renter or buyer chats yet.</p>'}
-            <p class="eyebrow" style="margin-top:10px">Rented Out / Selling (${ownerThreads.length})</p>
-            ${ownerThreads.length ? ownerThreads.map(renderThreadBtn).join('') : '<p class="body-muted-sm">No incoming inquiries on your listings yet.</p>'}
-          `
-          : visibleThreads.length
-            ? visibleThreads.map(renderThreadBtn).join('')
-            : '<p class="body-muted-sm">No conversations in this section yet.</p>';
+      const sidebarHtml = buildChatSidebarHtml(chatThreads, activeThread);
+      window.__rentitLastChatSig = computeThreadsSig(chatThreads);
 
       const defaultOfferRate = activeThread.device_daily_rate
         ? Math.max(25, Math.round(Number(activeThread.device_daily_rate) * 0.85))
@@ -4749,6 +4761,89 @@ function initAccountPage() {
 
   renderTab();
   refreshAccountData().then(renderTab);
+
+  // Live incremental chatbox sync (~3s interval when Messages tab & window are visible — safe for Render Free Tier)
+  let liveChatInFlight = false;
+  async function syncLiveChatMessages() {
+    if (liveChatInFlight || activeTab !== 'messages' || !getApiBase() || document.hidden) return;
+    liveChatInFlight = true;
+    try {
+      const chatRes = await apiRequest('/api/chat/threads', { method: 'GET' });
+      if (!chatRes || !Array.isArray(chatRes.threads)) return;
+      const incoming = chatRes.threads;
+      const nextSig = incoming
+        .map((t) => `${t.thread_id}:${t.unread_count}:${(t.messages || []).map((m) => `${m.message_id}-${m.offer_status}-${m.accepted_order_id || ''}`).join(',')}`)
+        .join('|');
+      if (nextSig === window.__rentitLastChatSig) return;
+
+      const prevCount = chatThreads.length;
+      chatThreads = incoming;
+      window.__rentitLastChatSig = nextSig;
+
+      const msgBox = document.getElementById('account-chat-messages');
+      if (!msgBox || prevCount === 0) {
+        renderTab();
+        return;
+      }
+
+      const curThread = chatThreads.find((t) => t.thread_id === activeThreadId) || chatThreads[0];
+      if (!curThread) return;
+      activeThreadId = curThread.thread_id;
+
+      // Avoid wiping out an active inline counteroffer input if the user is typing inside one
+      const openCounter = msgBox.querySelector('[id^="counter-form-"]:not([hidden])');
+      if (!openCounter) {
+        const nearBottom = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight < 64;
+        msgBox.innerHTML = curThread.messages.length
+          ? curThread.messages.map((m) => renderTimelineMessageHtml(m, curThread)).join('')
+          : '<p class="body-muted-sm">Conversation started. Say hello or propose a rental price below.</p>';
+        if (nearBottom) msgBox.scrollTop = msgBox.scrollHeight;
+      }
+
+      const sidebarEl = panelBody?.querySelector('.chat-threads');
+      if (sidebarEl) {
+        const rList = chatThreads.filter((t) => t.perspective !== 'owner');
+        const oList = chatThreads.filter((t) => t.perspective === 'owner');
+        const vis = activeChatFilter === 'renter' ? rList : activeChatFilter === 'owner' ? oList : chatThreads;
+        const renderBtn = (t) => `
+          <button type="button" class="chat-thread-btn${t.thread_id === curThread.thread_id ? ' chat-thread-btn--active' : ''}" data-chat-thread="${escapeHtml(t.thread_id)}">
+            <img src="${escapeHtml(sanitizeUrl(t.device_image || './assets/product-macbook-air.png'))}" alt="${escapeHtml(t.device_title)}" class="chat-thread-btn__thumb" />
+            <div class="chat-thread-btn__body">
+              <div class="chat-thread-btn__top">
+                <strong style="font-size:13px">${escapeHtml(t.peer_name)}</strong>
+                ${t.unread_count > 0 ? `<span class="chat-unread-pill">${t.unread_count}</span>` : `<span class="body-muted-sm" style="font-size:11px">${escapeHtml(formatMsgTimestamp(t.last_activity))}</span>`}
+              </div>
+              <div style="font-size:12px;font-weight:600">${escapeHtml(t.device_title)}</div>
+              <div class="chat-thread-btn__preview">${escapeHtml(t.last_message || '')}</div>
+            </div>
+          </button>
+        `;
+        sidebarEl.innerHTML =
+          activeChatFilter === 'all'
+            ? `<p class="eyebrow" style="margin-top:2px">Renting / Buying (${rList.length})</p>${rList.length ? rList.map(renderBtn).join('') : '<p class="body-muted-sm">No renter or buyer chats yet.</p>'}<p class="eyebrow" style="margin-top:10px">Rented Out / Selling (${oList.length})</p>${oList.length ? oList.map(renderBtn).join('') : '<p class="body-muted-sm">No incoming inquiries on your listings yet.</p>'}`
+            : vis.length
+              ? vis.map(renderBtn).join('')
+              : '<p class="body-muted-sm">No conversations in this section yet.</p>';
+      }
+
+      if (curThread.unread_count > 0) {
+        curThread.unread_count = 0;
+        apiRequest('/api/chat/read', {
+          method: 'POST',
+          body: JSON.stringify({ conversation_id: curThread.conversation_id }),
+        }).catch(() => null);
+      }
+    } catch {
+      // Silent retry on next poll interval
+    } finally {
+      liveChatInFlight = false;
+    }
+  }
+
+  setInterval(syncLiveChatMessages, 3000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeTab === 'messages') syncLiveChatMessages();
+  });
 }
 
 // 11. Help & Support Page
